@@ -62,7 +62,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 | Grupo | Base | Observação |
 |---|---|---|
 | Auth | `/api/auth` | login com rate limit; `GET /me` devolve o usuário do token (401 se expirado, inválido ou desativado) |
-| Usuários | `/api/usuario` | listar/registrar/atualizar/desativar/reativar (superadmin) |
+| Usuários | `/api/usuario` | listar/registrar/atualizar/desativar/reativar (superadmin); o usuário sai sempre com as colunas, nunca com `senha_hash` |
 | Jogadores | `/api/jogador` | CRUD, desativar e reativar |
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações) |
 | Catálogo de níveis | `/api/nivel-jogo` | CRUD de `nivel_jogo` por jogo (superadmin para mutações) |
@@ -86,7 +86,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 
 ## Convenção de respostas
 
-Toda rota segue o mesmo envelope. As que ainda não seguem estão em "Pendências conhecidas" até serem migradas.
+Toda rota segue o mesmo envelope.
 
 | Caso | Status | Corpo |
 |---|---|---|
@@ -105,4 +105,3 @@ Toda rota segue o mesmo envelope. As que ainda não seguem estão em "Pendência
 ## Pendências conhecidas
 
 - Endpoints de agregação do dashboard (RF-004/005/006) ainda não implementados, além do ranking geral.
-- Migração para a convenção de respostas em andamento: usuário ainda tem respostas fora do padrão.
