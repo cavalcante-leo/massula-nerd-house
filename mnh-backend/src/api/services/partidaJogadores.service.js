@@ -24,12 +24,16 @@ const listarParticipantesDaPartida = async (id_partida) => {
 const adicionarParticipante = async (id_partida, id_jogador, dados = {}) => {
   const existe = await encontrarParticipante(id_partida, id_jogador);
   if (existe) throw new ErroDominio(409, 'Jogador já está na partida.');
+  // A posição pode chegar como texto ("1"); sem converter, a comparação estrita marcava
+  // vencedor = false e a vitória sumia do ranking. Vários vencedores por partida são
+  // permitidos (empate, jogo cooperativo): `vencedor` explícito sempre prevalece.
+  const posicao = dados.posicao_final == null ? null : Number(dados.posicao_final);
   return await PartidaResultado.create({
     id_partida,
     id_jogador,
-    posicao_final: dados.posicao_final ?? null,
+    posicao_final: posicao,
     estatisticas: dados.estatisticas ?? {},
-    vencedor: dados.vencedor ?? (dados.posicao_final === 1),
+    vencedor: dados.vencedor ?? (posicao === 1),
   });
 };
 
