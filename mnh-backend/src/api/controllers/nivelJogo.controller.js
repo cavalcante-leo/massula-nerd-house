@@ -95,8 +95,14 @@ exports.obterPorID = async (req, res) => {
 exports.atualizar = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nivel, modelo, ativo } = req.body;
+    const { nivel, modelo } = req.body;
     const atualizado_por = req.usuario.id;
+
+    // Ativar/desativar só pelas rotas próprias: /desativar recusa nível com jogadores
+    // vinculados, e aceitar `ativo` aqui pulava essa trava.
+    if (req.body.ativo !== undefined) {
+      return res.status(400).json({ erro: 'Use /nivel-jogo/desativar/:id ou /nivel-jogo/reativar/:id para mudar o ativo.' });
+    }
 
     const existente = await nivelJogoService.encontrarNivel(id);
     if (!existente) {
@@ -126,7 +132,6 @@ exports.atualizar = async (req, res) => {
       {
         nivel: nivel !== undefined ? Number(nivel) : undefined,
         modelo,
-        ativo,
       },
       atualizado_por
     );

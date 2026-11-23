@@ -102,3 +102,21 @@ describe('nível do jogo: respostas no envelope padrão', () => {
     assert.equal(rea.json.ativo, true);
   });
 });
+
+describe('nível do jogo: ativo só pelas rotas próprias', () => {
+  it('PUT com ativo responde 400 e não desativa nível com jogador vinculado', async () => {
+    const sufixo = Date.now();
+    const jogo = (await amb.req('POST', '/jogo/registrar', { nome: `Trava nível ${sufixo}` }, token)).json;
+    const nivel = (await amb.req('POST', '/nivel-jogo/registrar', { id_jogo: jogo.id, nivel: 1 }, token)).json;
+    const jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Trava ${sufixo}` }, token)).json;
+    assert.equal((await amb.req('PUT', `/jogador-nivel/jogador/${jogador.id}/jogo/${jogo.id}`, { nivel: 1 }, token)).status, 200);
+
+    const r = await amb.req('PUT', `/nivel-jogo/atualizar/${nivel.id}`, { ativo: false }, token);
+    assert.equal(r.status, 400);
+    assert.match(r.json.erro, /desativar/);
+    assert.equal((await amb.req('GET', `/nivel-jogo/${nivel.id}`, undefined, token)).json.ativo, true);
+
+    // A rota própria continua aplicando a trava.
+    assert.equal((await amb.req('PUT', `/nivel-jogo/desativar/${nivel.id}`, undefined, token)).status, 409);
+  });
+});
