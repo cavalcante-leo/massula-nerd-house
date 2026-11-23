@@ -44,7 +44,72 @@ describe('partidas', () => {
     assert.equal(ruim.status, 400);
     const ok = await amb.req('PUT', `/partida/atualizar/${p.id}`, { jogada_em: '2026-11-21T20:00:00-03:00' }, token);
     assert.equal(ok.status, 200);
-    assert.equal(new Date(ok.json.partida.jogada_em).toISOString(), '2026-11-21T23:00:00.000Z');
+    assert.equal(new Date(ok.json.jogada_em).toISOString(), '2026-11-21T23:00:00.000Z');
+  });
+});
+
+describe('formato das respostas de partida e participante', () => {
+  let jogo;
+  let ana;
+  let bia;
+
+  before(async () => {
+    const sufixo = Date.now();
+    jogo = (await amb.req('POST', '/jogo/registrar', { nome: `Jogo formato ${sufixo}` }, token)).json;
+    await amb.req('POST', '/nivel-jogo/registrar', { id_jogo: jogo.id, nivel: 1 }, token);
+    ana = (await amb.req('POST', '/jogador/registrar', { nome: `Formato Ana ${sufixo}` }, token)).json;
+    bia = (await amb.req('POST', '/jogador/registrar', { nome: `Formato Bia ${sufixo}` }, token)).json;
+    for (const j of [ana, bia]) {
+      await amb.req('PUT', `/jogador-nivel/jogador/${j.id}/jogo/${jogo.id}`, { nivel: 1 }, token);
+    }
+  });
+
+  const chaves = (obj) => Object.keys(obj).sort();
+
+  it('criar, obter, listar e atualizar devolvem a partida no mesmo formato, sem sucesso', async () => {
+    const criada = await amb.req('POST', '/partida/registrar', { id_jogo: jogo.id, nivel: 1, jogada_em: '2026-09-01T22:00:00Z' }, token);
+    assert.equal(criada.status, 201);
+    assert.equal(criada.json.sucesso, undefined);
+    assert.deepEqual(criada.json.jogo, { id: jogo.id, nome: jogo.nome });
+    assert.deepEqual(chaves(criada.json.nivelJogo), ['id', 'modelo', 'nivel']);
+    assert.equal(criada.json.vencedor, null);
+    assert.equal(criada.json.total_jogadores, 0);
+
+    const id = criada.json.id;
+    await amb.req('POST', `/partida/${id}/jogador/${ana.id}`, { posicao_final: 1 }, token);
+    await amb.req('POST', `/partida/${id}/jogador/${bia.id}`, { posicao_final: 2 }, token);
+
+    const obtida = (await amb.req('GET', `/partida/listar/${id}`, undefined, token)).json;
+    const daLista = (await amb.req('GET', `/partida/listar?id_jogo=${jogo.id}`, undefined, token)).json.find((p) => p.id === id);
+    const atualizada = await amb.req('PUT', `/partida/atualizar/${id}`, { jogada_em: '2026-09-01T23:00:00Z' }, token);
+    assert.equal(atualizada.status, 200);
+
+    for (const p of [obtida, daLista, atualizada.json]) {
+      assert.deepEqual(chaves(p), chaves(criada.json));
+      assert.equal(p.vencedor, ana.nome);
+      assert.equal(p.total_jogadores, 2);
+    }
+  });
+
+  it('participante: adicionar 201, atualizar 200 no formato da lista, remover 204', async () => {
+    const p = (await amb.req('POST', '/partida/registrar', { id_jogo: jogo.id, nivel: 1, jogada_em: '2026-09-02T22:00:00Z' }, token)).json;
+    const adicionado = await amb.req('POST', `/partida/${p.id}/jogador/${ana.id}`, { posicao_final: 1 }, token);
+    assert.equal(adicionado.status, 201);
+    assert.deepEqual(adicionado.json.jogador, { id: ana.id, nome: ana.nome });
+
+    const atualizado = await amb.req('PUT', `/partida/${p.id}/jogador/${ana.id}`, { posicao_final: 2, vencedor: false }, token);
+    assert.equal(atualizado.status, 200);
+    assert.equal(atualizado.json.sucesso, undefined);
+    assert.equal(atualizado.json.posicao_final, 2);
+
+    const lista = (await amb.req('GET', `/partida/${p.id}/jogadores`, undefined, token)).json;
+    assert.deepEqual(chaves(lista[0]), chaves(adicionado.json));
+    assert.deepEqual(chaves(atualizado.json), chaves(adicionado.json));
+
+    const removido = await amb.req('DELETE', `/partida/${p.id}/jogador/${ana.id}`, undefined, token);
+    assert.equal(removido.status, 204);
+    assert.equal(removido.json, null);
+    assert.deepEqual((await amb.req('GET', `/partida/${p.id}/jogadores`, undefined, token)).json, []);
   });
 });
 
@@ -92,7 +157,8 @@ describe('remover partida', () => {
     assert.equal(part.status, 201);
 
     const del = await amb.req('DELETE', `/partida/remover/${p.id}`, undefined, token);
-    assert.equal(del.status, 200);
+    assert.equal(del.status, 204);
+    assert.equal(del.json, null);
 
     assert.equal((await amb.req('GET', `/partida/listar/${p.id}`, undefined, token)).status, 404);
     const [linhas] = await amb.sequelize.query(
@@ -166,9 +232,9 @@ describe('lista branca nas atualizações', () => {
       id_jogador: j2.id, id_partida: 999999, posicao_final: 2,
     }, token);
     assert.equal(r.status, 200);
-    assert.equal(r.json.participante.id_jogador, j1.id);
-    assert.equal(r.json.participante.id_partida, partida.id);
-    assert.equal(r.json.participante.posicao_final, 2);
+    assert.equal(r.json.id_jogador, j1.id);
+    assert.equal(r.json.id_partida, partida.id);
+    assert.equal(r.json.posicao_final, 2);
   });
 
   it('PUT de participante valida posicao_final e vencedor', async () => {

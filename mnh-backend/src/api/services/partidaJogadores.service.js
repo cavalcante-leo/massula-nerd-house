@@ -5,6 +5,14 @@ const encontrarParticipante = async (id_partida, id_jogador) => {
   return await PartidaResultado.findOne({ where: { id_partida, id_jogador } });
 };
 
+// O participante no formato de resposta (o mesmo da lista): colunas + jogador { id, nome }.
+const obterParticipante = async (id_partida, id_jogador) => {
+  return await PartidaResultado.findOne({
+    where: { id_partida, id_jogador },
+    include: [{ model: Jogador, as: 'jogador', attributes: ['id', 'nome'] }],
+  });
+};
+
 const listarParticipantesDaPartida = async (id_partida) => {
   return await PartidaResultado.findAll({
     where: { id_partida },
@@ -48,6 +56,7 @@ const removerParticipante = async (id_partida, id_jogador) => {
 
 module.exports = {
   encontrarParticipante,
+  obterParticipante,
   listarParticipantesDaPartida,
   adicionarParticipante,
   atualizarParticipante,

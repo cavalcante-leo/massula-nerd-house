@@ -21,6 +21,36 @@ const encontrarPartida = async (id) => {
   });
 };
 
+// Formato único da partida nas respostas (detalhe, lista, criar, atualizar): as colunas +
+// jogo { id, nome } + nivelJogo { id, nivel, modelo } + vencedor (nome) + total_jogadores.
+const INCLUDES_PARTIDA = [
+  { model: Jogo, as: 'jogo', attributes: ['id', 'nome'] },
+  { model: NivelJogo, as: 'nivelJogo', attributes: ['id', 'nivel', 'modelo'] },
+  {
+    model: PartidaResultado,
+    as: 'resultados',
+    attributes: ['id', 'posicao_final', 'vencedor'],
+    include: [{ model: Jogador, as: 'jogador', attributes: ['id', 'nome'] }],
+  },
+];
+
+const formatarPartida = (partida) => {
+  const json = partida.toJSON();
+  const resultados = json.resultados || [];
+  const vencedor =
+    resultados.find((r) => r.vencedor) || resultados.find((r) => r.posicao_final === 1);
+  json.vencedor = vencedor ? vencedor.jogador?.nome ?? null : null;
+  json.total_jogadores = resultados.length;
+  delete json.resultados;
+  return json;
+};
+
+// A partida no formato de resposta, ou null se não existir.
+const obterPartida = async (id) => {
+  const partida = await Partida.findByPk(id, { include: INCLUDES_PARTIDA });
+  return partida ? formatarPartida(partida) : null;
+};
+
 // `periodo`: `{ desde, ateExclusivo }` de `intervaloDoPeriodo` (data.helpers), ou null.
 const listarPartidas = async (filtros = {}, periodo = null) => {
   const where = {};
@@ -43,28 +73,11 @@ const listarPartidas = async (filtros = {}, periodo = null) => {
   }
   const partidas = await Partida.findAll({
     where,
-    include: [
-      { model: Jogo, as: 'jogo' },
-      { model: NivelJogo, as: 'nivelJogo' },
-      {
-        model: PartidaResultado,
-        as: 'resultados',
-        include: [{ model: Jogador, as: 'jogador', attributes: ['id', 'nome'] }],
-      },
-    ],
+    include: INCLUDES_PARTIDA,
     order: [['jogada_em', 'DESC']],
   });
 
-  return partidas.map((p) => {
-    const json = p.toJSON();
-    const resultados = json.resultados || [];
-    const vencedor =
-      resultados.find((r) => r.vencedor) || resultados.find((r) => r.posicao_final === 1);
-    json.vencedor = vencedor ? vencedor.jogador?.nome ?? null : null;
-    json.total_jogadores = resultados.length;
-    delete json.resultados;
-    return json;
-  });
+  return partidas.map(formatarPartida);
 };
 
 const criarPartida = async (dados) => {
@@ -134,6 +147,7 @@ const obterRankingPartida = async (id_partida) => {
 
 module.exports = {
   encontrarPartida,
+  obterPartida,
   listarPartidas,
   criarPartida,
   atualizarPartida,
