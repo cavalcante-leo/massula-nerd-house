@@ -6,9 +6,10 @@ const nivelJogoService = require('./nivelJogo.service');
 
 // Com o nível único por jogo garantido em criarOuAtualizarNivel, há no máximo um vínculo;
 // a ordenação só torna determinístico o caso de dados antigos duplicados (fica o mais recente).
-const encontrarNivel = async (id_jogador, id_jogo) => {
+const encontrarNivel = async (id_jogador, id_jogo, transaction = null) => {
   return await JogadorNivelJogo.findOne({
     where: { id_jogador },
+    transaction,
     include: [{
       model: NivelJogo,
       as: 'nivelJogo',
