@@ -1,3 +1,4 @@
+const { fn, col } = require('sequelize');
 const { Jogo, Partida } = require('../models');
 const jogoServices = require('../services/jogo.service');
 const { responderErro } = require('../../helpers/erros');
@@ -13,6 +14,12 @@ const validarConfigCampos = (config) => {
     }
   }
   return null;
+};
+
+// Formato único do jogo em todas as respostas: as colunas + total de partidas registradas.
+const responderJogo = async (res, status, jogo) => {
+  const totalPartidas = await Partida.count({ where: { id_jogo: jogo.id } });
+  return res.status(status).json({ ...jogo.toJSON(), total_partidas: totalPartidas });
 };
 
 // CREATE
@@ -38,14 +45,7 @@ exports.registrar = async (req, res) => {
       criado_por,
     });
 
-    return res.status(201).json({
-      id: jogo.id,
-      nome: jogo.nome,
-      descricao: jogo.descricao,
-      config_campos: jogo.config_campos,
-      ativo: jogo.ativo,
-      criado_por: jogo.criado_por,
-    });
+    return res.status(201).json({ ...jogo.toJSON(), total_partidas: 0 });
   } catch (err) {
     return responderErro(res, err, 'Erro ao registrar jogo.');
   }
@@ -63,11 +63,17 @@ exports.listar = async (req, res) => {
 
     const jogos = await Jogo.findAll({
       where,
-      attributes: { exclude: ['criado_em', 'atualizado_em'] },
-      order: [['nome', 'ASC']]
+      attributes: { include: [[fn('COUNT', col('partidas.id')), 'total_partidas']] },
+      include: [{ model: Partida, as: 'partidas', attributes: [], required: false }],
+      group: ['Jogo.id'],
+      order: [['nome', 'ASC']],
+      subQuery: false,
     });
 
-    return res.status(200).json(jogos);
+    return res.status(200).json(jogos.map((j) => {
+      const obj = j.toJSON();
+      return { ...obj, total_partidas: Number(obj.total_partidas) || 0 };
+    }));
   } catch (err) {
     return responderErro(res, err, 'Erro ao listar jogos.');
   }
@@ -83,13 +89,7 @@ exports.obterPorID = async (req, res) => {
       return res.status(404).json({ erro: 'Jogo não encontrado.' });
     }
 
-    // Opcional: total de partidas associadas
-    const totalPartidas = await Partida.count({ where: { id_jogo: id } });
-
-    const jogoJson = jogo.toJSON();
-    jogoJson.total_partidas = totalPartidas;
-
-    return res.status(200).json(jogoJson);
+    return await responderJogo(res, 200, jogo);
   } catch (err) {
     return responderErro(res, err, 'Erro ao buscar jogo.');
   }
@@ -119,16 +119,7 @@ exports.atualizar = async (req, res) => {
     jogo.atualizado_por = atualizado_por;
     await jogo.save();
 
-    return res.status(200).json({
-      sucesso: 'Jogo atualizado com sucesso.',
-      jogo_atualizado: {
-        id: jogo.id,
-        nome: jogo.nome,
-        descricao: jogo.descricao,
-        config_campos: jogo.config_campos,
-        ativo: jogo.ativo
-      }
-    });
+    return await responderJogo(res, 200, jogo);
   } catch (err) {
     return responderErro(res, err, 'Erro ao atualizar jogo.');
   }
@@ -148,9 +139,9 @@ exports.desativar = async (req, res) => {
       jogo.ativo = false;
       jogo.atualizado_por = req.usuario.id;
       await jogo.save();
-      return res.status(200).json({ sucesso: 'Jogo desativado com sucesso.' });
+      return await responderJogo(res, 200, jogo);
     } else {
-      return res.status(409).json({ sucesso: 'Jogo já está desativado.' });
+      return res.status(409).json({ erro: 'Jogo já está desativado.' });
     }
   } catch (err) {
     return responderErro(res, err, 'Erro ao desativar jogo.');
@@ -171,9 +162,9 @@ exports.reativar = async (req, res) => {
       jogo.ativo = true;
       jogo.atualizado_por = req.usuario.id;
       await jogo.save();
-      return res.status(200).json({ sucesso: 'Jogo reativado com sucesso.' });
+      return await responderJogo(res, 200, jogo);
     } else {
-      return res.status(409).json({ sucesso: 'Jogo já está ativo.' });
+      return res.status(409).json({ erro: 'Jogo já está ativo.' });
     }
   } catch (err) {
     return responderErro(res, err, 'Erro ao reativar jogo.');
