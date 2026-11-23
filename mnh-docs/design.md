@@ -2,6 +2,8 @@
 
 > Este documento é a **fonte única de verdade** para a geração da interface web do sistema de gestão do **Massula Nerd House** (bar de jogos de tabuleiro). Ele consolida a especificação de API/telas com o protótipo visual **design-2**: minimalista **neo brutalista** de "papel e caneta" — fundo papel com grade sutil de caderno, tinta preta em bordas grossas, cantos retos, sombra dura de offset e um único acento verde. Cada tela abaixo mapeia 1:1 para endpoints existentes (ou planejados) do backend.
 
+> **Situação atual:** o visual deste documento é o do frontend React (`mnh-frontend`), que está **congelado** e será substituído por um frontend Angular com visual novo. As telas e os fluxos continuam valendo como referência. Os **contratos de API** (corpos, respostas, erros) seguem o `mnh-backend/README.md`, que prevalece em caso de divergência.
+
 ## 1. Visão geral
 
 | Item | Valor |
@@ -134,7 +136,7 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 
 ### 4.2 Dashboard
 
-- **Endpoints:** agregações (RF-006 — planejado): jogador da semana/mês/ano, jogo da semana/mês/ano, jogos mais jogados, presenças por patente. Partidas recentes via `GET /api/partida/listar`.
+- **Endpoints:** `GET /api/dashboard?inicio&fim` → `{ jogadores_ativos, jogos_ativos, partidas, presencas, ultimas_partidas }` (KPIs + 5 partidas recentes). Agregações (RF-006 — planejado): jogador da semana/mês/ano, jogo da semana/mês/ano, jogos mais jogados, presenças por patente.
 - **Permissão:** qualquer autenticado.
 - **Layout:** grade de KPIs (4) + cards hero + gráficos de barras.
 - **Elementos:**
@@ -206,7 +208,7 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 
 ### 4.9 Partidas — Lista
 
-- **Endpoints:** `GET /api/partida/listar` com filtros `id_jogo`, `id_nivel_jogo`, `jogada_em_inicio`, `jogada_em_fim`.
+- **Endpoints:** `GET /api/partida/listar` com filtros `id_jogo`, `id_nivel_jogo`, `id_jogador`, `jogada_em_inicio`, `jogada_em_fim`. Cada partida traz `jogo`, `nivelJogo`, `vencedores` e `total_jogadores`.
 - **Permissão:** qualquer autenticado.
 - **Layout:** toolbar com filtros (jogo, nível, período) + "NOVA PARTIDA" + tabela.
 - **Elementos:** colunas Jogo, Nível, Data (`dd/mm/aaaa`), Criado por, Ações (Ver / Editar / Excluir → modal de confirmação).
@@ -215,10 +217,10 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 
 ### 4.10 Partida — Nova / Edição
 
-- **Endpoints:** `POST /api/partida/registrar` → `{ id_jogo, nivel, jogada_em }`; `PUT /api/partida/atualizar/:id`
+- **Endpoints:** `POST /api/partida/registrar` → `{ id_jogo, nivel, jogada_em, participantes? }`, com `participantes: [{ id_jogador, posicao_final?, estatisticas?, vencedor? }]` gravados na mesma transação (qualquer erro não grava nada); `PUT /api/partida/atualizar/:id`
 - **Permissão:** qualquer autenticado.
 - **Layout:** modal.
-- **Elementos:** Jogo (select, obrigatório), Nível (número `>= 1`), Data/hora (datetime). Ao salvar, redireciona ao detalhe para adicionar participantes.
+- **Elementos:** Jogo (select, obrigatório), Nível (número `>= 1`), Data/hora (datetime) e, opcionalmente, os participantes com posição, vencedor e estatísticas, enviados no mesmo POST. Ao salvar, redireciona ao detalhe.
 
 ---
 
@@ -237,17 +239,17 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 
 ### 4.12 Participante — Adicionar / Editar resultado
 
-- **Endpoints:** `POST /api/partida/:id_partida/jogador/:id_jogador` (body `{ posicao_final }`); `PUT ...` (`{ posicao_final, estatisticas, vencedor }`); `DELETE ...`.
+- **Endpoints:** `POST /api/partida/:id_partida/jogador/:id_jogador` (body `{ posicao_final }`); `PUT ...` (`{ posicao_final, estatisticas, vencedor }`); `DELETE ...` (204).
 - **Permissão:** qualquer autenticado.
 - **Layout:** modal.
-- **Elementos:** Jogador (select de quem ainda não está na partida), Posição final (`>= 1`), inputs dinâmicos de `estatisticas` (texto → input text; numero → input number), toggle Vencedor (auto quando `posicao_final === 1`).
+- **Elementos:** Jogador (select de quem ainda não está na partida), Posição final (`>= 1`), inputs dinâmicos de `estatisticas` (texto → input text; numero → input number), toggle Vencedor (auto quando `posicao_final === 1`; a partida pode ter **mais de um** vencedor, e todos contam no ranking).
 - **Validação:** avisar (banner dourado) quando o jogador não tem nível para o jogo e oferecer atalho "Definir nível agora".
 
 ---
 
 ### 4.13 Presenças
 
-- **Endpoints:** `GET /api/presenca/listar?inicio&fim` (dd/mm/aaaa); `POST /api/presenca/registrar/:id_jogador` (`{ data }`); quick `POST /api/jogador/registrarPresenca/:id`.
+- **Endpoints:** `GET /api/presenca/listar?inicio&fim&id_jogador` (dd/mm/aaaa ou AAAA-MM-DD); `POST /api/presenca/registrar/:id_jogador` (`{ data }`, a única rota de registro, também usada pela presença rápida; responde a presença + `jogador { total_presencas, patente }`); `DELETE /api/presenca/remover/:id` (204).
 - **Permissão:** qualquer autenticado.
 - **Layout:** toolbar com intervalo de datas + "REGISTRAR PRESENÇA" + painéis de frequência por jogador + tabela.
 - **Elementos:** grade de células (quadradinhos por semana; verde = presente, vazio = ausente) por jogador e tabela (Data, Jogador, Criado por). Ações rápidas "presença hoje" na lista de jogadores.
@@ -274,7 +276,7 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 
 ### 4.16 Meu Perfil
 
-- **Endpoints:** `GET /api/usuario/listar/:id` (self).
+- **Endpoints:** `GET /api/auth/me` (usuário do token: confere no início se a sessão salva ainda vale); `GET /api/usuario/listar/:id` (self).
 - **Permissão:** qualquer autenticado.
 - **Layout:** card simples.
 - **Elementos:** avatar, nome, nome de usuário, badges de tipo/status, botão "Alterar senha" desabilitado (planejado).
@@ -284,6 +286,9 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 | Endpoint | Tela |
 |---|---|
 | `POST /api/auth/login` | 4.1 Login |
+| `GET /api/auth/me` | Início da sessão / 4.16 Meu Perfil |
+| `GET /api/dashboard` | 4.2 Dashboard |
+| `GET /api/ranking` | 4.2 Dashboard / ranking |
 | `POST /api/usuario/registrar` | 4.15 Usuários |
 | `GET /api/usuario/listar` | 4.15 Usuários |
 | `GET /api/usuario/listar/:id` | 4.16 Meu Perfil |
@@ -293,12 +298,11 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 | `PUT /api/jogador/atualizar/:id` | 4.4 Edição |
 | `PUT /api/jogador/desativar/:id` | 4.3/4.5 Desativar |
 | `PUT /api/jogador/reativar/:id` | 4.3/4.5 Reativar |
-| `POST /api/jogador/registrarPresenca/:id` | 4.13 Presença rápida |
 | `POST /api/jogo/registrar` | 4.7 Cadastro |
 | `GET /api/jogo/listar` | 4.6 Lista |
 | `GET /api/jogo/listar/:id` | 4.8 Detalhe |
 | `PUT /api/jogo/atualizar/:id` | 4.7 Edição |
-| `PUT/DELETE /api/jogo/desativar|reativar/:id` | 4.6 Desativar/Reativar |
+| `PUT /api/jogo/desativar|reativar/:id` | 4.6 Desativar/Reativar |
 | `POST /api/partida/registrar` | 4.10 Nova |
 | `GET /api/partida/listar` | 4.9 Lista |
 | `GET /api/partida/listar/:id` | 4.11 Detalhe |
@@ -307,7 +311,8 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 | `GET /api/partida/:id/ranking` | 4.11 Ranking |
 | `GET /api/partida/:id_partida/jogadores` | 4.11 Participantes |
 | `POST/PUT/DELETE /api/partida/:id_partida/jogador/:id_jogador` | 4.12 Participante |
-| `POST /api/presenca/registrar/:id_jogador` | 4.13 Registrar |
+| `POST /api/presenca/registrar/:id_jogador` | 4.13 Registrar e presença rápida |
+| `DELETE /api/presenca/remover/:id` | 4.13 Remover presença |
 | `GET /api/presenca/listar` | 4.13 Presenças |
 | `GET /api/jogador-nivel/...` | 4.5/4.8/4.14 Níveis |
 | `PUT /api/jogador-nivel/jogador/:id_jogador/jogo/:id_jogo` | 4.14 Definir nível |
@@ -326,11 +331,11 @@ Cada tela lista propósito, endpoints, permissão, layout e elementos principais
 - **Patente (rank):** calculada pelo total de presenças — `1` (<10), `2` (≥10), `3` (≥50), `4` (≥100), `5` (≥200), `6` (≥300). Exibir como pill `P1..P6`.
 - **Campos dinâmicos:** jogos definem `config_campos` (`[{ nome, tipo }]`, `tipo ∈ texto | numero | booleano`). Resultados guardam `estatisticas` em JSON. Todo formulário/tabela de estatística de partida deve renderizar dinamicamente a partir dessas configurações — nunca campos fixos. Campo `booleano` renderiza como checkbox (formulário) e `✓/—` (tabela).
 - **Exigência de nível:** jogador só entra em partida se tiver nível para o jogo. UI sinaliza com banner dourado e atalho para definir nível.
-- **Soft delete:** `ativo` booleano em jogadores/jogos/usuários. Listas filtram por status; "desativar" pede confirmação; "reativar" para linhas inativas.
-- **Datas:** presença usa `dd/mm/aaaa`; partida (`jogada_em`) usa ISO 8601. Inputs convertem e exibem `dd/mm/aaaa`.
-- **Planejados:** as agregações do Dashboard (RF-004/005/006) seguem sem endpoint dedicado e usam os dados disponíveis na UI. As ações de usuário (editar/desativar/reativar) e o catálogo de níveis (`/api/nivel-jogo/*`) já têm rota registrada.
+- **Soft delete:** `ativo` booleano em jogadores/jogos/usuários/níveis/presenças (partida é apagada de vez). Ativar e desativar só pelas rotas `/desativar` e `/reativar`. Listas filtram por status; "desativar" pede confirmação; "reativar" para linhas inativas.
+- **Datas:** datas de entrada aceitam `dd/mm/aaaa` ou `AAAA-MM-DD`; `jogada_em` exige ISO 8601 com fuso. Na saída, `DATE` vem `AAAA-MM-DD` e instantes em ISO. A UI exibe `dd/mm/aaaa`.
+- **Planejados:** as agregações dos RF-004/005/006 seguem sem endpoint dedicado. Já existem `GET /api/dashboard` (KPIs + partidas recentes) e `GET /api/ranking`. As ações de usuário (editar/desativar/reativar) e o catálogo de níveis (`/api/nivel-jogo/*`) já têm rota registrada.
 - **Papéis:** `superadmin` = acesso total (CRUD jogos + usuários); `admin` = tudo exceto gestão de usuários e mutações de jogos. Sidebar e ações respeitam `usuario.tipo` do login.
-- **Respostas:** erro `{ erro: "mensagem" }`, sucesso `{ sucesso: ... }`. Toasts tratam as duas formas (vermelho-dado erro; feltro sucesso).
+- **Respostas:** convenção do `mnh-backend/README.md`: sucesso devolve o próprio recurso (ou array), **sem** `sucesso`; criar 201; remover 204 sem corpo; erro sempre `{ erro: "mensagem" }`. O login é a exceção: `{ accessToken, usuario }`.
 
 ## 7. Instruções ao modelo gerador de interface
 
