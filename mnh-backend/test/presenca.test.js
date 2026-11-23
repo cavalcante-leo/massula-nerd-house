@@ -11,6 +11,8 @@ before(async () => {
 });
 after(async () => { await amb?.encerrar(); });
 
+const registrar = (idJogador, data) => amb.req('POST', `/presenca/registrar/${idJogador}`, { data }, token);
+
 describe('registro de presença', () => {
   let jogador;
 
@@ -18,55 +20,51 @@ describe('registro de presença', () => {
     jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Presença ${Date.now()}` }, token)).json;
   });
 
-  for (const rota of ['/jogador/registrarPresenca', '/presenca/registrar']) {
-    it(`${rota}: erros de validação não prendem conexões do pool`, async () => {
-      // O pool tem 5 conexões; antes da correção, a 6ª requisição derrubava o processo.
-      for (let i = 0; i < 8; i += 1) {
-        const r = await amb.req('POST', `${rota}/${jogador.id}`, { data: 'data-invalida' }, token);
-        assert.equal(r.status, 400);
-      }
-      const futura = await amb.req('POST', `${rota}/${jogador.id}`, { data: '01/01/2999' }, token);
-      assert.equal(futura.status, 400);
-      const inexistente = await amb.req('POST', `${rota}/${jogador.id}`, { data: '31/02/2026' }, token);
-      assert.equal(inexistente.status, 400);
-      const naoString = await amb.req('POST', `${rota}/${jogador.id}`, { data: 20261110 }, token);
-      assert.equal(naoString.status, 400);
-
-      const lista = await amb.req('GET', '/jogador/listar', undefined, token);
-      assert.equal(lista.status, 200);
-    });
-
-    it(`${rota}: jogador inexistente responde 404 sem prender conexão`, async () => {
-      for (let i = 0; i < 6; i += 1) {
-        const r = await amb.req('POST', `${rota}/999999`, { data: '01/01/2026' }, token);
-        assert.equal(r.status, 404);
-      }
-    });
-  }
-
-  it('/jogador/registrarPresenca registra, devolve patente e rejeita duplicada', async () => {
-    const r = await amb.req('POST', `/jogador/registrarPresenca/${jogador.id}`, { data: '10/11/2026' }, token);
-    assert.equal(r.status, 200);
-    assert.equal(r.json.jogador.presencas_total, 1);
-    assert.equal(r.json.jogador.data_presenca, '10/11/2026');
-
-    const [linhas] = await amb.sequelize.query(
-      'SELECT data_presenca::text AS dia FROM jogador_presenca WHERE id_jogador = :id',
-      { replacements: { id: jogador.id } },
-    );
-    assert.deepEqual(linhas.map((l) => l.dia), ['2026-11-10']);
-
-    const dup = await amb.req('POST', `/jogador/registrarPresenca/${jogador.id}`, { data: '10/11/2026' }, token);
-    assert.equal(dup.status, 409);
+  it('erros de validação não prendem conexões do pool', async () => {
+    // O pool tem 5 conexões; antes da correção, a 6ª requisição derrubava o processo.
+    for (let i = 0; i < 8; i += 1) {
+      assert.equal((await registrar(jogador.id, 'data-invalida')).status, 400);
+    }
+    for (const data of ['01/01/2999', '2999-01-01', '31/02/2026', '2026-02-31', 20261110]) {
+      assert.equal((await registrar(jogador.id, data)).status, 400, String(data));
+    }
+    assert.equal((await amb.req('GET', '/jogador/listar', undefined, token)).status, 200);
   });
 
-  it('/presenca/registrar registra com 201 e rejeita duplicada', async () => {
-    const r = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: '11/11/2026' }, token);
-    assert.equal(r.status, 201);
-    assert.equal(r.json.jogador.id, jogador.id);
+  it('jogador inexistente responde 404 sem prender conexão', async () => {
+    for (let i = 0; i < 6; i += 1) {
+      assert.equal((await registrar(999999, '01/01/2026')).status, 404);
+    }
+  });
 
-    const dup = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: '11/11/2026' }, token);
+  it('responde 201 com a presença e o resumo do jogador; rejeita duplicada', async () => {
+    const r = await registrar(jogador.id, '10/11/2026');
+    assert.equal(r.status, 201);
+    assert.equal(r.json.sucesso, undefined);
+    assert.equal(r.json.id_jogador, jogador.id);
+    assert.equal(r.json.data_presenca, '2026-11-10');
+    assert.equal(r.json.ativo, true);
+    assert.deepEqual(r.json.jogador, { id: jogador.id, nome: jogador.nome, total_presencas: 1, patente: 1 });
+
+    const dup = await registrar(jogador.id, '10/11/2026');
     assert.equal(dup.status, 409);
+    assert.deepEqual(Object.keys(dup.json), ['erro']);
+  });
+
+  it('aceita AAAA-MM-DD (input date) e grava o mesmo dia', async () => {
+    const r = await registrar(jogador.id, '2026-11-11');
+    assert.equal(r.status, 201);
+    const [linhas] = await amb.sequelize.query(
+      "SELECT data_presenca::text AS dia FROM jogador_presenca WHERE id_jogador = :id AND data_presenca = '2026-11-11'",
+      { replacements: { id: jogador.id } },
+    );
+    assert.equal(linhas.length, 1);
+    assert.equal((await registrar(jogador.id, '11/11/2026')).status, 409);
+  });
+
+  it('a rota duplicada /jogador/registrarPresenca não existe mais', async () => {
+    const r = await amb.req('POST', `/jogador/registrarPresenca/${jogador.id}`, { data: '12/11/2026' }, token);
+    assert.equal(r.status, 404);
   });
 
   it('listar filtra pelo dia exato, em dd/mm/aaaa ou AAAA-MM-DD', async () => {
@@ -80,10 +78,8 @@ describe('registro de presença', () => {
     assert.equal(invalida.status, 400);
   });
 
-  it('registros simultâneos no mesmo dia: um 2xx e o resto 409, nunca 500', async () => {
-    const respostas = await Promise.all(Array.from({ length: 4 }, () => (
-      amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: '12/11/2026' }, token)
-    )));
+  it('registros simultâneos no mesmo dia: um 201 e o resto 409, nunca 500', async () => {
+    const respostas = await Promise.all(Array.from({ length: 4 }, () => registrar(jogador.id, '12/11/2026')));
     const status = respostas.map((r) => r.status).sort();
     assert.deepEqual(status, [201, 409, 409, 409]);
   });
@@ -95,7 +91,7 @@ describe('presenças inativas (removidas) não contam', () => {
   before(async () => {
     jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Inativas ${Date.now()}` }, token)).json;
     for (const data of ['01/10/2026', '02/10/2026']) {
-      assert.equal((await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data }, token)).status, 201);
+      assert.equal((await registrar(jogador.id, data)).status, 201);
     }
     await amb.sequelize.query(
       "UPDATE jogador_presenca SET ativo = false WHERE id_jogador = :id AND data_presenca = '2026-10-02'",
@@ -120,17 +116,17 @@ describe('presenças inativas (removidas) não contam', () => {
       "SELECT id FROM jogador_presenca WHERE id_jogador = :id AND data_presenca = '2026-10-02'",
       { replacements: { id: jogador.id } },
     );
-    const r = await amb.req('POST', `/jogador/registrarPresenca/${jogador.id}`, { data: '02/10/2026' }, token);
-    assert.equal(r.status, 200);
-    assert.equal(r.json.jogador.presencas_total, 2);
+    const r = await registrar(jogador.id, '02/10/2026');
+    assert.equal(r.status, 201);
+    assert.equal(r.json.id, antes.id);
+    assert.equal(r.json.jogador.total_presencas, 2);
     const [linhas] = await amb.sequelize.query(
       "SELECT id, ativo FROM jogador_presenca WHERE id_jogador = :id AND data_presenca = '2026-10-02'",
       { replacements: { id: jogador.id } },
     );
     assert.deepEqual(linhas, [{ id: antes.id, ativo: true }]);
 
-    const dup = await amb.req('POST', `/jogador/registrarPresenca/${jogador.id}`, { data: '02/10/2026' }, token);
-    assert.equal(dup.status, 409);
+    assert.equal((await registrar(jogador.id, '02/10/2026')).status, 409);
   });
 });
 
@@ -141,18 +137,16 @@ describe('remover presença (soft delete)', () => {
   before(async () => {
     jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Remover ${Date.now()}` }, token)).json;
     for (const data of ['05/09/2026', '06/09/2026']) {
-      const r = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data }, token);
+      const r = await registrar(jogador.id, data);
       assert.equal(r.status, 201);
-      if (data === '06/09/2026') presenca = r.json.presenca;
+      if (data === '06/09/2026') presenca = r.json;
     }
   });
 
-  it('marca ativo=false, grava atualizado_por e devolve o novo total', async () => {
+  it('responde 204 sem corpo, marca ativo=false e grava atualizado_por', async () => {
     const r = await amb.req('DELETE', `/presenca/remover/${presenca.id}`, undefined, token);
-    assert.equal(r.status, 200);
-    assert.equal(r.json.id, presenca.id);
-    assert.equal(r.json.presencas_total, 1);
-    assert.equal(r.json.patente, 1);
+    assert.equal(r.status, 204);
+    assert.equal(r.json, null);
 
     const [[linha]] = await amb.sequelize.query(
       'SELECT ativo, atualizado_por FROM jogador_presenca WHERE id = :id',
@@ -176,9 +170,9 @@ describe('remover presença (soft delete)', () => {
   });
 
   it('registrar o dia removido reativa a mesma linha', async () => {
-    const r = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: '06/09/2026' }, token);
+    const r = await registrar(jogador.id, '06/09/2026');
     assert.equal(r.status, 201);
-    assert.equal(r.json.presenca.id, presenca.id);
+    assert.equal(r.json.id, presenca.id);
   });
 });
 
@@ -191,7 +185,7 @@ describe('histórico de presenças por jogador', () => {
     um = (await amb.req('POST', '/jogador/registrar', { nome: `Histórico A ${sufixo}` }, token)).json;
     outro = (await amb.req('POST', '/jogador/registrar', { nome: `Histórico B ${sufixo}` }, token)).json;
     for (const [j, data] of [[um, '03/08/2026'], [um, '04/08/2026'], [outro, '03/08/2026']]) {
-      assert.equal((await amb.req('POST', `/presenca/registrar/${j.id}`, { data }, token)).status, 201);
+      assert.equal((await registrar(j.id, data)).status, 201);
     }
   });
 

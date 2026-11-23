@@ -63,18 +63,18 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 |---|---|---|
 | Auth | `/api/auth` | login com rate limit; `GET /me` devolve o usuário do token (401 se expirado, inválido ou desativado) |
 | Usuários | `/api/usuario` | listar/registrar/atualizar/desativar/reativar (superadmin) |
-| Jogadores | `/api/jogador` | CRUD + presença rápida |
+| Jogadores | `/api/jogador` | CRUD, desativar e reativar |
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações) |
 | Catálogo de níveis | `/api/nivel-jogo` | CRUD de `nivel_jogo` por jogo (superadmin para mutações) |
 | Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período |
-| Presenças | `/api/presenca` | listar (período e `id_jogador` opcionais) + registrar + remover (`DELETE /remover/:id`) |
+| Presenças | `/api/presenca` | registrar (`POST /registrar/:id_jogador`, a única rota de registro), listar (período e `id_jogador` opcionais), remover (`DELETE /remover/:id`, 204) |
 | Níveis do jogador | `/api/jogador-nivel` | obter/listar/definir nível |
 | Ranking | `/api/ranking` | ranking geral por vitórias (`id_jogo`, `inicio`, `fim` opcionais) |
 
 ## Regras de negócio
 
 - **Patente:** `1` (<10 presenças), `2` (≥10), `3` (≥50), `4` (≥100), `5` (≥200), `6` (≥300).
-- **Presença:** data `dd/mm/aaaa`, não futura e única por jogador/dia. Remover é soft delete (`ativo=false`): sai do total e da patente, e registrar o mesmo dia de novo reativa a linha. Remover uma presença já removida responde 404.
+- **Presença:** data `dd/mm/aaaa` ou `AAAA-MM-DD`, não futura (no fuso do clube) e única por jogador/dia. Remover é soft delete (`ativo=false`): sai do total e da patente, e registrar o mesmo dia de novo reativa a linha. Remover uma presença já removida responde 404.
 - **Nível:**
   - o jogador só entra em partida se tiver nível cadastrado para o jogo, e tem **um** nível por jogo: definir de novo substitui o anterior;
   - o catálogo (`/nivel-jogo`) é só do superadmin. Partida e "definir nível" exigem um nível **ativo** do catálogo (400 caso contrário) e nunca criam nem reativam níveis;
@@ -105,4 +105,4 @@ Toda rota segue o mesmo envelope. As que ainda não seguem estão em "Pendência
 ## Pendências conhecidas
 
 - Endpoints de agregação do dashboard (RF-004/005/006) ainda não implementados, além do ranking geral.
-- Migração para a convenção de respostas em andamento: presença, jogo, nível do jogo, partida, participante, nível do jogador e usuário ainda têm respostas fora do padrão.
+- Migração para a convenção de respostas em andamento: jogo, nível do jogo, partida, participante, nível do jogador e usuário ainda têm respostas fora do padrão.

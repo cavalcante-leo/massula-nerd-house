@@ -31,13 +31,14 @@ const ERRO_PRESENCA_DUPLICADA = { status: 409, mensagem: 'Presença já registra
  * Retorna `{ erro: { status, mensagem } }` ou `{ jogador, presenca, totalPresencas }`.
  */
 const registrarPresencaDoJogador = async ({ id_jogador, data, criado_por }) => {
-  if (!dataHelpers.validarData(data)) {
-    return { erro: { status: 400, mensagem: 'Data inválida. Use o formato dd/mm/aaaa.' } };
+  // dd/mm/aaaa ou AAAA-MM-DD (o <input type="date"> do frontend), sempre uma data real.
+  const dataPresenca = dataHelpers.paraDataBanco(data);
+  if (!dataPresenca) {
+    return { erro: { status: 400, mensagem: 'Data inválida. Use dd/mm/aaaa ou AAAA-MM-DD.' } };
   }
-  if (dataHelpers.dataEhFutura(data)) {
+  if (dataPresenca > dataHelpers.hojeNoClube()) {
     return { erro: { status: 400, mensagem: 'Não é possível registrar presença em data futura.' } };
   }
-  const dataPresenca = dataHelpers.formatarParaBanco(data);
 
   try {
     return await sequelize.transaction(async (transaction) => {
@@ -92,9 +93,7 @@ const removerPresenca = async (id, atualizado_por) => {
   return await sequelize.transaction(async (transaction) => {
     const presenca = await JogadorPresenca.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!presenca || !presenca.ativo) throw new ErroDominio(404, 'Presença não encontrada.');
-    await presenca.update({ ativo: false, atualizado_por }, { transaction });
-    const totalPresencas = await contarPresencasPorJogador(presenca.id_jogador, transaction);
-    return { presenca, totalPresencas };
+    return await presenca.update({ ativo: false, atualizado_por }, { transaction });
   });
 };
 

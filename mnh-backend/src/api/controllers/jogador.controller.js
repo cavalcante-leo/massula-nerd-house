@@ -1,6 +1,5 @@
 const { Jogador, JogadorPresenca } = require('../models');
 const { fn, col } = require('sequelize');
-const dataHelpers = require('../../helpers/data.helpers');
 const jogadorServices = require('../services/jogador.service');
 const presencaService = require('../services/presenca.service');
 const { responderErro } = require('../../helpers/erros');
@@ -151,34 +150,3 @@ exports.desativar = alterarAtivo(false, 'Jogador já está desativado.', 'Erro a
 // REATIVAR
 exports.reativar = alterarAtivo(true, 'Jogador já está ativo.', 'Erro ao reativar jogador.');
 
-// REGISTRAR PRESENÇA
-// Mesmo fluxo de POST /presenca/registrar/:id_jogador, com o formato de resposta
-// que a presença rápida do frontend espera.
-exports.registrarPresenca = async (req, res) => {
-  try {
-    const resultado = await presencaService.registrarPresencaDoJogador({
-      id_jogador: req.params.id,
-      data: req.body.data,
-      criado_por: req.usuario.id,
-    });
-    if (resultado.erro) {
-      return res.status(resultado.erro.status).json({ erro: resultado.erro.mensagem });
-    }
-    const { jogador, presenca: novaPresenca, totalPresencas } = resultado;
-
-    return res.status(200).json({
-      sucesso: 'Presença registrada com sucesso.',
-      jogador: {
-        id: jogador.id,
-        nome: jogador.nome,
-        instagram: jogador.instagram,
-        telefone: jogador.telefone,
-        presencas_total: totalPresencas,
-        patente: jogadorServices.calcularPatente(totalPresencas),
-        data_presenca: dataHelpers.formatarParaExibicao(novaPresenca.data_presenca)
-      }
-    });
-  } catch (err) {
-    return responderErro(res, err, 'Erro ao registrar presença.');
-  }
-};
