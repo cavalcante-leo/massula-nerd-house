@@ -72,7 +72,7 @@ describe('formato das respostas de partida e participante', () => {
     assert.equal(criada.json.sucesso, undefined);
     assert.deepEqual(criada.json.jogo, { id: jogo.id, nome: jogo.nome });
     assert.deepEqual(chaves(criada.json.nivelJogo), ['id', 'modelo', 'nivel']);
-    assert.equal(criada.json.nome_vencedor, null);
+    assert.deepEqual(criada.json.vencedores, []);
     assert.equal(criada.json.total_jogadores, 0);
 
     const id = criada.json.id;
@@ -86,7 +86,7 @@ describe('formato das respostas de partida e participante', () => {
 
     for (const p of [obtida, daLista, atualizada.json]) {
       assert.deepEqual(chaves(p), chaves(criada.json));
-      assert.equal(p.nome_vencedor, ana.nome);
+      assert.deepEqual(p.vencedores, [{ id: ana.id, nome: ana.nome }]);
       assert.equal(p.total_jogadores, 2);
     }
   });
@@ -275,7 +275,7 @@ describe('histórico de partidas por jogador', () => {
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.map((p) => p.id), [comAna.id]);
     assert.equal(r.json[0].total_jogadores, 2);
-    assert.equal(r.json[0].nome_vencedor, bia.nome);
+    assert.deepEqual(r.json[0].vencedores, [{ id: bia.id, nome: bia.nome }]);
   });
 
   it('combina com os outros filtros e devolve vazio para quem não jogou', async () => {
@@ -338,7 +338,31 @@ describe('vencedor do participante', () => {
     const caio = await amb.req('PUT', `/partida/${p.id}/jogador/${j.Caio.id}`, { vencedor: true }, token);
     assert.equal(caio.json.vencedor, true);
 
+    // A partida lista todos os vencedores, por posição.
+    const partida = (await amb.req('GET', `/partida/listar/${p.id}`, undefined, token)).json;
+    assert.deepEqual(partida.vencedores.map((v) => v.id).slice(2), [j.Caio.id]);
+    assert.deepEqual(partida.vencedores.map((v) => v.id).slice(0, 2).sort(), [j.Ana.id, j.Bia.id].sort());
+
     const ranking = (await amb.req('GET', `/ranking?id_jogo=${jogo.id}&inicio=2026-08-02&fim=2026-08-02`, undefined, token)).json;
     assert.deepEqual(ranking.map((l) => [l.posicao, l.vitorias]), [[1, 1], [1, 1], [1, 1]]);
+  });
+});
+
+describe('vencedores da partida seguem só a marca vencedor', () => {
+  it('1º lugar desmarcado não aparece em vencedores nem conta no ranking', async () => {
+    const sufixo = Date.now();
+    const jogo = (await amb.req('POST', '/jogo/registrar', { nome: `Jogo coop ${sufixo}` }, token)).json;
+    await amb.req('POST', '/nivel-jogo/registrar', { id_jogo: jogo.id, nivel: 1 }, token);
+    const jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Coop ${sufixo}` }, token)).json;
+    await amb.req('PUT', `/jogador-nivel/jogador/${jogador.id}/jogo/${jogo.id}`, { nivel: 1 }, token);
+    const p = (await amb.req('POST', '/partida/registrar', { id_jogo: jogo.id, nivel: 1, jogada_em: '2026-08-03T22:00:00Z' }, token)).json;
+    await amb.req('POST', `/partida/${p.id}/jogador/${jogador.id}`, { posicao_final: 1 }, token);
+    await amb.req('PUT', `/partida/${p.id}/jogador/${jogador.id}`, { vencedor: false }, token);
+
+    const partida = (await amb.req('GET', `/partida/listar/${p.id}`, undefined, token)).json;
+    assert.deepEqual(partida.vencedores, []);
+    assert.equal(partida.total_jogadores, 1);
+    const ranking = (await amb.req('GET', `/ranking?id_jogo=${jogo.id}`, undefined, token)).json;
+    assert.equal(ranking[0].vitorias, 0);
   });
 });

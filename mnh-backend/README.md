@@ -66,7 +66,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 | Jogadores | `/api/jogador` | CRUD, desativar e reativar |
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações) |
 | Catálogo de níveis | `/api/nivel-jogo` | CRUD de `nivel_jogo` por jogo (superadmin para mutações) |
-| Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período. A partida sai sempre no mesmo formato: colunas, `jogo { id, nome }`, `nivelJogo { id, nivel, modelo }`, `nome_vencedor` (nome de quem venceu, ou `null`) e `total_jogadores`. Participante sai com `jogador { id, nome }` |
+| Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período. A partida sai sempre no mesmo formato: colunas, `jogo { id, nome }`, `nivelJogo { id, nivel, modelo }`, `vencedores` (`[{ id, nome }]`, vazio se ninguém venceu) e `total_jogadores`. Participante sai com `jogador { id, nome }` |
 | Presenças | `/api/presenca` | registrar (`POST /registrar/:id_jogador`, a única rota de registro), listar (período e `id_jogador` opcionais), remover (`DELETE /remover/:id`, 204) |
 | Níveis do jogador | `/api/jogador-nivel` | obter/listar/definir nível |
 | Ranking | `/api/ranking` | ranking geral por vitórias (`id_jogo`, `inicio`, `fim` opcionais) |
@@ -80,7 +80,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
   - o catálogo (`/nivel-jogo`) é só do superadmin. Partida e "definir nível" exigem um nível **ativo** do catálogo (400 caso contrário) e nunca criam nem reativam níveis;
   - partidas só podem ser criadas em jogo ativo.
 - **Desativar nível:** bloqueado (409) se houver jogadores vinculados. Ativar e desativar só pelas rotas `/desativar` e `/reativar`; o `PUT /atualizar` recusa `ativo` (400).
-- **Vencedor:** uma partida pode ter **mais de um** vencedor (empate, jogo cooperativo), e todos contam vitória no ranking. Ao adicionar o participante, `vencedor` vem de `posicao_final = 1` (número ou texto); depois, o `PUT` do participante define `vencedor` explicitamente.
+- **Vencedor:** uma partida pode ter **mais de um** vencedor (empate, jogo cooperativo), e todos contam vitória no ranking. Ao adicionar o participante, `vencedor` vem de `posicao_final = 1` (número ou texto); depois, o `PUT` do participante define `vencedor` explicitamente. Só `vencedor = true` faz alguém vencer: o 1º lugar sem a marca não aparece em `vencedores` nem conta no ranking.
 - **Ranking geral** (`GET /ranking`): por jogador, `vitorias` (`vencedor = true`), `partidas` jogadas e `percentual_vitorias` (1 casa decimal). Ordena por vitórias e depois por %, e o empate nos dois divide a `posicao`. Só entra quem jogou no recorte. Jogador desativado continua no ranking, com `ativo: false`. O período segue o de `/partida/listar`: dias no fuso de Brasília, com o dia final inteiro.
 - **Desativar usuário:** só o superadmin, nunca a si mesmo, e só pelas rotas `/desativar` e `/reativar`; o `PUT /atualizar` recusa `ativo` (400).
 - **Soft delete:** `ativo` em jogador/jogo/usuário/nível/presença; partida usa hard delete.

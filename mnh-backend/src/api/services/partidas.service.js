@@ -22,7 +22,7 @@ const encontrarPartida = async (id) => {
 };
 
 // Formato único da partida nas respostas (detalhe, lista, criar, atualizar): as colunas +
-// jogo { id, nome } + nivelJogo { id, nivel, modelo } + nome_vencedor + total_jogadores.
+// jogo { id, nome } + nivelJogo { id, nivel, modelo } + vencedores [{ id, nome }] + total_jogadores.
 const INCLUDES_PARTIDA = [
   { model: Jogo, as: 'jogo', attributes: ['id', 'nome'] },
   { model: NivelJogo, as: 'nivelJogo', attributes: ['id', 'nivel', 'modelo'] },
@@ -37,9 +37,14 @@ const INCLUDES_PARTIDA = [
 const formatarPartida = (partida) => {
   const json = partida.toJSON();
   const resultados = json.resultados || [];
-  const vencedor =
-    resultados.find((r) => r.vencedor) || resultados.find((r) => r.posicao_final === 1);
-  json.nome_vencedor = vencedor ? vencedor.jogador?.nome ?? null : null;
+  // Pode haver vários vencedores (README, "Vencedor"). Só `vencedor = true` conta, como no
+  // ranking: sem fallback para o 1º lugar, que fazia a partida mostrar um vencedor que o
+  // ranking não contava. Ordem estável: posição e depois nome.
+  json.vencedores = resultados
+    .filter((r) => r.vencedor && r.jogador)
+    .sort((a, b) => (a.posicao_final ?? Infinity) - (b.posicao_final ?? Infinity)
+      || a.jogador.nome.localeCompare(b.jogador.nome))
+    .map((r) => ({ id: r.jogador.id, nome: r.jogador.nome }));
   json.total_jogadores = resultados.length;
   delete json.resultados;
   return json;
@@ -58,7 +63,7 @@ const listarPartidas = async (filtros = {}, periodo = null) => {
   if (filtros.id_nivel_jogo) where.id_nivel_jogo = filtros.id_nivel_jogo;
   if (filtros.id_jogador) {
     // Filtra pelas partidas em que o jogador participou, mas continua trazendo todos os
-    // resultados de cada uma (senão nome_vencedor e total_jogadores sairiam só do jogador).
+    // resultados de cada uma (senão vencedores e total_jogadores sairiam só do jogador).
     const participacoes = await PartidaResultado.findAll({
       attributes: ['id_partida'],
       where: { id_jogador: filtros.id_jogador },
