@@ -105,4 +105,4 @@ Toda rota segue o mesmo envelope. As que ainda não seguem estão em "Pendência
 ## Pendências conhecidas
 
 - Endpoints de agregação do dashboard (RF-004/005/006) ainda não implementados, além do ranking geral.
-- Migração para a convenção de respostas em andamento: jogador, presença, jogo, nível do jogo, partida, participante, nível do jogador e usuário ainda têm respostas fora do padrão.
+- Migração para a convenção de respostas em andamento: presença, jogo, nível do jogo, partida, participante, nível do jogador e usuário ainda têm respostas fora do padrão.

@@ -5,6 +5,19 @@ const jogadorServices = require('../services/jogador.service');
 const presencaService = require('../services/presenca.service');
 const { responderErro } = require('../../helpers/erros');
 
+// Formato único do jogador em todas as respostas: as colunas + total de presenças ativas e
+// a patente calculada a partir dele.
+const comPresencas = (jogadorJson, totalPresencas) => ({
+  ...jogadorJson,
+  total_presencas: totalPresencas,
+  patente: jogadorServices.calcularPatente(totalPresencas),
+});
+
+const responderJogador = async (res, status, jogador) => {
+  const total = await presencaService.contarPresencasPorJogador(jogador.id);
+  return res.status(status).json(comPresencas(jogador.toJSON(), total));
+};
+
 // CREATE
 exports.registrar = async (req, res) => {
   try {
@@ -23,13 +36,7 @@ exports.registrar = async (req, res) => {
       criado_por
     });
 
-    return res.status(201).json({
-      id: jogador.id,
-      nome: jogador.nome,
-      instagram: jogador.instagram,
-      telefone: jogador.telefone,
-      criado_por: criado_por
-    });
+    return res.status(201).json(comPresencas(jogador.toJSON(), 0));
   } catch (err) {
     return responderErro(res, err, 'Erro ao registrar jogador.');
   }
@@ -49,7 +56,6 @@ exports.listar = async (req, res) => {
     const jogadores = await Jogador.findAll({
       where,
       attributes: {
-        exclude: ['criado_em', 'atualizado_em'],
         include: [[fn('COUNT', col('presencas.id')), 'total_presencas']],
       },
       include: [{
@@ -68,9 +74,7 @@ exports.listar = async (req, res) => {
 
     const resposta = jogadores.map((j) => {
       const obj = j.toJSON();
-      obj.total_presencas = Number(obj.total_presencas) || 0;
-      obj.patente = jogadorServices.calcularPatente(obj.total_presencas);
-      return obj;
+      return comPresencas(obj, Number(obj.total_presencas) || 0);
     });
 
     return res.status(200).json(resposta);
@@ -89,13 +93,7 @@ exports.obterPorID = async (req, res) => {
       return res.status(404).json({ erro: 'Jogador não encontrado.' });
     }
 
-    const totalPresencas = await presencaService.contarPresencasPorJogador(id);
-
-    const jogadorJson = jogador.toJSON();
-    jogadorJson.total_presencas = totalPresencas;
-    jogadorJson.patente_calculada = jogadorServices.calcularPatente(totalPresencas);
-
-    return res.status(200).json(jogadorJson);
+    return await responderJogador(res, 200, jogador);
   } catch (err) {
     return responderErro(res, err, 'Erro ao buscar jogador.');
   }
@@ -120,66 +118,38 @@ exports.atualizar = async (req, res) => {
     jogador.atualizado_por = atualizado_por;
     await jogador.save();
 
-    return res.status(200).json({
-      sucesso: 'Jogador atualizado com sucesso.',
-      jogador_atualizado: {
-        id: jogador.id,
-        nome: jogador.nome,
-        instagram: jogador.instagram,
-        telefone: jogador.telefone,
-        ativo: jogador.ativo
-      }
-    });
+    return await responderJogador(res, 200, jogador);
   } catch (err) {
     return responderErro(res, err, 'Erro ao atualizar jogador.');
   }
 };
 
-// SOFT DELETE
-exports.desativar = async (req, res) => {
+// Desativar e reativar: 200 com o jogador atualizado; 409 se já estiver no estado pedido.
+const alterarAtivo = (ativo, jaEsta, msgErro) => async (req, res) => {
   try {
-    const { id } = req.params;
-    const jogador = await jogadorServices.encontrarJogador(id);
+    const jogador = await jogadorServices.encontrarJogador(req.params.id);
 
     if (!jogador) {
       return res.status(404).json({ erro: 'Jogador não encontrado.' });
     }
-
-    if (jogador.ativo) {
-      jogador.ativo = false;
-      jogador.atualizado_por = req.usuario.id;
-      await jogador.save();
-      return res.status(200).json({ sucesso: 'Jogador desativado com sucesso.' });
-    } else {
-      return res.status(409).json({ sucesso: 'Jogador já está desativado.' });
+    if (jogador.ativo === ativo) {
+      return res.status(409).json({ erro: jaEsta });
     }
+
+    jogador.ativo = ativo;
+    jogador.atualizado_por = req.usuario.id;
+    await jogador.save();
+    return await responderJogador(res, 200, jogador);
   } catch (err) {
-    return responderErro(res, err, 'Erro ao desativar jogador.');
+    return responderErro(res, err, msgErro);
   }
 };
+
+// SOFT DELETE
+exports.desativar = alterarAtivo(false, 'Jogador já está desativado.', 'Erro ao desativar jogador.');
 
 // REATIVAR
-exports.reativar = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const jogador = await jogadorServices.encontrarJogador(id);
-
-    if (!jogador) {
-      return res.status(404).json({ erro: 'Jogador não encontrado.' });
-    }
-
-    if (!jogador.ativo) {
-      jogador.ativo = true;
-      jogador.atualizado_por = req.usuario.id;
-      await jogador.save();
-      return res.status(200).json({ sucesso: 'Jogador reativado com sucesso.' });
-    } else {
-      return res.status(409).json({ sucesso: 'Jogador já está ativo.' });
-    }
-  } catch (err) {
-    return responderErro(res, err, 'Erro ao reativar jogador.');
-  }
-};
+exports.reativar = alterarAtivo(true, 'Jogador já está ativo.', 'Erro ao reativar jogador.');
 
 // REGISTRAR PRESENÇA
 // Mesmo fluxo de POST /presenca/registrar/:id_jogador, com o formato de resposta
