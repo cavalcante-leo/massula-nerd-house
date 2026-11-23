@@ -84,7 +84,25 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 - **Soft delete:** `ativo` em jogador/jogo/usuário/nível/presença; partida usa hard delete.
 - **`config_campos`:** validado como `[{ nome, tipo: "texto" | "numero" }]`.
 
+## Convenção de respostas
+
+Toda rota segue o mesmo envelope. As que ainda não seguem estão em "Pendências conhecidas" até serem migradas.
+
+| Caso | Status | Corpo |
+|---|---|---|
+| Ler um recurso | 200 | o recurso (objeto) |
+| Listar | 200 | array de recursos |
+| Criar | 201 | o recurso criado |
+| Atualizar, desativar, reativar | 200 | o recurso atualizado |
+| Remover | 204 | sem corpo |
+| Erro (validação, conflito, não encontrado, permissão) | 4xx/5xx | `{ "erro": "<mensagem>" }` |
+
+- **Sem `sucesso`:** o status HTTP já diz se deu certo. Nenhuma resposta usa `sucesso`, nem em erro.
+- **Exceção:** o login responde `{ accessToken, usuario }`, porque entrega uma credencial junto do usuário.
+- **Datas:** colunas `DATE` saem como `AAAA-MM-DD`; instantes (`TIMESTAMPTZ`) em ISO 8601. Datas de entrada aceitam `dd/mm/aaaa` ou `AAAA-MM-DD`; `jogada_em` exige ISO com fuso.
+- **Erros 500:** mensagem genérica, sem detalhe interno (`responderErro` em `src/helpers/erros.js`).
+
 ## Pendências conhecidas
 
 - Endpoints de agregação do dashboard (RF-004/005/006) ainda não implementados, além do ranking geral.
-- Formato de resposta de sucesso é inconsistente entre controllers.
+- Migração para a convenção de respostas em andamento: jogador, presença, jogo, nível do jogo, partida, participante, nível do jogador e usuário ainda têm respostas fora do padrão.
