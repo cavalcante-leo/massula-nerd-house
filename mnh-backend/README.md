@@ -70,6 +70,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 | Presenças | `/api/presenca` | registrar (`POST /registrar/:id_jogador`, a única rota de registro), listar (período e `id_jogador` opcionais), remover (`DELETE /remover/:id`, 204) |
 | Níveis do jogador | `/api/jogador-nivel` | obter/listar/definir nível |
 | Ranking | `/api/ranking` | ranking geral por vitórias (`id_jogo`, `inicio`, `fim` opcionais) |
+| Dashboard | `/api/dashboard` | KPIs e as 5 partidas mais recentes (`inicio`, `fim` opcionais) |
 
 ## Regras de negócio
 
@@ -83,6 +84,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 - **Vencedor:** uma partida pode ter **mais de um** vencedor (empate, jogo cooperativo), e todos contam vitória no ranking. Ao adicionar o participante, `vencedor` vem de `posicao_final = 1` (número ou texto); depois, o `PUT` do participante define `vencedor` explicitamente. Só `vencedor = true` faz alguém vencer: o 1º lugar sem a marca não aparece em `vencedores` nem conta no ranking.
 - **Partida com participantes:** `POST /partida/registrar` aceita `participantes: [{ id_jogador, posicao_final?, estatisticas?, vencedor? }]` (até 100). A partida e todos os participantes são gravados numa **transação única**: qualquer erro desfaz tudo. Erros: lista ou item inválido, jogador repetido ou estatística fora do `config_campos` → 400; jogador inexistente → 404; jogador sem nível no jogo → 400. As mensagens citam os ids (ou `participantes[i]`) com problema. A resposta é a partida no formato padrão (201); os participantes ficam em `GET /partida/:id/jogadores`. As rotas por participante continuam valendo para editar depois.
 - **Ranking geral** (`GET /ranking`): por jogador, `vitorias` (`vencedor = true`), `partidas` jogadas e `percentual_vitorias` (1 casa decimal). Ordena por vitórias e depois por %, e o empate nos dois divide a `posicao`. Só entra quem jogou no recorte. Jogador desativado continua no ranking, com `ativo: false`. O período segue o de `/partida/listar`: dias no fuso de Brasília, com o dia final inteiro.
+- **Dashboard** (`GET /dashboard`): `{ jogadores_ativos, jogos_ativos, partidas, presencas, ultimas_partidas }`. Os dois primeiros são o cadastro de agora, sem período. `partidas` e `presencas` contam só as ativas no período; `ultimas_partidas` são as 5 mais recentes dele, no formato padrão da partida. `inicio` e `fim` aceitam só **dias** (`dd/mm/aaaa` ou `AAAA-MM-DD`), no fuso de Brasília e com o dia final inteiro; inválidos ou `inicio` depois de `fim` → 400. Sem período, conta desde sempre.
 - **Desativar usuário:** só o superadmin, nunca a si mesmo, e só pelas rotas `/desativar` e `/reativar`; o `PUT /atualizar` recusa `ativo` (400).
 - **Soft delete:** `ativo` em jogador/jogo/usuário/nível/presença; partida usa hard delete.
 - **`config_campos`:** validado como `[{ nome, tipo: "texto" | "numero" }]`.
@@ -107,4 +109,4 @@ Toda rota segue o mesmo envelope.
 
 ## Pendências conhecidas
 
-- Endpoints de agregação do dashboard (RF-004/005/006) ainda não implementados, além do ranking geral.
+- Agregações dos RF-004/005/006 (jogador e jogo da semana/mês/ano, jogos mais jogados, presenças por patente, agregações dos detalhes de jogador e de jogo) ainda sem endpoint. Já existem o ranking geral e os KPIs de `GET /dashboard`.

@@ -58,7 +58,8 @@ const obterPartida = async (id) => {
 };
 
 // `periodo`: `{ desde, ateExclusivo }` de `intervaloDoPeriodo` (data.helpers), ou null.
-const listarPartidas = async (filtros = {}, periodo = null) => {
+// `limite`: opcional, as N mais recentes (o dashboard usa 5).
+const listarPartidas = async (filtros = {}, periodo = null, limite = null) => {
   const where = {};
   if (filtros.id_jogo) where.id_jogo = filtros.id_jogo;
   if (filtros.id_nivel_jogo) where.id_nivel_jogo = filtros.id_nivel_jogo;
@@ -80,7 +81,9 @@ const listarPartidas = async (filtros = {}, periodo = null) => {
   const partidas = await Partida.findAll({
     where,
     include: INCLUDES_PARTIDA,
-    order: [['jogada_em', 'DESC']],
+    // id desempata partidas no mesmo instante: ordem estável, e o limite não oscila.
+    order: [['jogada_em', 'DESC'], ['id', 'DESC']],
+    ...(limite ? { limit: limite } : {}),
   });
 
   return partidas.map(formatarPartida);
