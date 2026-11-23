@@ -49,3 +49,37 @@ describe('auth: usuário conferido no banco a cada requisição', () => {
     assert.equal((await amb.req('GET', '/jogador/listar', undefined, falso)).status, 401);
   });
 });
+
+describe('GET /auth/me', () => {
+  it('devolve o usuário do token, com o papel do banco e sem a senha', async () => {
+    const r = await amb.req('GET', '/auth/me', undefined, tokenSuper);
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.json).sort(), ['id', 'nome', 'nome_usuario', 'tipo']);
+    assert.equal(r.json.tipo, 'superadmin');
+  });
+
+  it('mesmo formato do usuário devolvido pelo login', async () => {
+    const login = await amb.req('POST', '/auth/login', amb.credenciaisSuperadmin);
+    assert.equal(login.status, 200);
+    const me = await amb.req('GET', '/auth/me', undefined, login.json.accessToken);
+    assert.deepEqual(me.json, login.json.usuario);
+  });
+
+  it('token expirado, ausente ou de usuário desativado responde 401', async () => {
+    const jwt = require('jsonwebtoken');
+    const expirado = jwt.sign({ id: 1, tipo: 'superadmin', exp: Math.floor(Date.now() / 1000) - 60 }, process.env.JWT_SECRET);
+    const r = await amb.req('GET', '/auth/me', undefined, expirado);
+    assert.equal(r.status, 401);
+    assert.equal(r.json.erro, 'Token expirado.');
+    assert.equal((await amb.req('GET', '/auth/me')).status, 401);
+
+    const sufixo = `${Date.now()}`;
+    const admin = (await amb.req('POST', '/usuario/registrar', {
+      nome: `Me ${sufixo}`, nome_usuario: `me_${sufixo}`, senha: 'senha-de-teste-123',
+    }, tokenSuper)).json;
+    const tokenAdmin = amb.tokenPara(admin);
+    assert.equal((await amb.req('GET', '/auth/me', undefined, tokenAdmin)).json.tipo, 'admin');
+    await amb.req('PUT', `/usuario/desativar/${admin.id}`, undefined, tokenSuper);
+    assert.equal((await amb.req('GET', '/auth/me', undefined, tokenAdmin)).status, 401);
+  });
+});

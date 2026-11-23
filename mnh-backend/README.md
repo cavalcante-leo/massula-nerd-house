@@ -61,7 +61,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 
 | Grupo | Base | Observação |
 |---|---|---|
-| Auth | `/api/auth` | login com rate limit |
+| Auth | `/api/auth` | login com rate limit; `GET /me` devolve o usuário do token (401 se expirado, inválido ou desativado) |
 | Usuários | `/api/usuario` | listar/registrar/atualizar/desativar/reativar (superadmin) |
 | Jogadores | `/api/jogador` | CRUD + presença rápida |
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações) |
