@@ -54,6 +54,29 @@ describe('formato das respostas de usuário', () => {
     }
   });
 
+  it('PUT recusa ativo (400): o superadmin não se desativa por ele e nada muda', async () => {
+    const [[superadmin]] = await amb.sequelize.query(
+      "SELECT id FROM usuario WHERE tipo = 'superadmin' AND nome_usuario = :u",
+      { replacements: { u: amb.credenciaisSuperadmin.nome } },
+    );
+    for (const [id, corpo] of [
+      [superadmin.id, { ativo: false }],
+      [criado.id, { ativo: 'sim' }],
+      [criado.id, { nome: 'Não deve gravar', ativo: true }],
+    ]) {
+      const r = await amb.req('PUT', `/usuario/atualizar/${id}`, corpo, token);
+      assert.equal(r.status, 400, JSON.stringify(corpo));
+      assert.deepEqual(chaves(r.json), ['erro']);
+    }
+    const [linhas] = await amb.sequelize.query(
+      'SELECT id, ativo, nome FROM usuario WHERE id IN (:ids) ORDER BY id',
+      { replacements: { ids: [superadmin.id, criado.id] } },
+    );
+    assert.ok(linhas.every((l) => l.ativo === true));
+    assert.notEqual(linhas.find((l) => l.id === criado.id).nome, 'Não deve gravar');
+    assert.equal((await amb.req('GET', '/usuario/listar', undefined, token)).status, 200);
+  });
+
   it('conflitos respondem só { erro }', async () => {
     const jaAtivo = await amb.req('PUT', `/usuario/reativar/${criado.id}`, undefined, token);
     assert.equal(jaAtivo.status, 409);

@@ -81,6 +81,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
   - partidas só podem ser criadas em jogo ativo.
 - **Desativar nível:** bloqueado (409) se houver jogadores vinculados. Ativar e desativar só pelas rotas `/desativar` e `/reativar`; o `PUT /atualizar` recusa `ativo` (400).
 - **Ranking geral** (`GET /ranking`): por jogador, `vitorias` (`vencedor = true`), `partidas` jogadas e `percentual_vitorias` (1 casa decimal). Ordena por vitórias e depois por %, e o empate nos dois divide a `posicao`. Só entra quem jogou no recorte. Jogador desativado continua no ranking, com `ativo: false`. O período segue o de `/partida/listar`: dias no fuso de Brasília, com o dia final inteiro.
+- **Desativar usuário:** só o superadmin, nunca a si mesmo, e só pelas rotas `/desativar` e `/reativar`; o `PUT /atualizar` recusa `ativo` (400).
 - **Soft delete:** `ativo` em jogador/jogo/usuário/nível/presença; partida usa hard delete.
 - **`config_campos`:** validado como `[{ nome, tipo: "texto" | "numero" }]`.
 

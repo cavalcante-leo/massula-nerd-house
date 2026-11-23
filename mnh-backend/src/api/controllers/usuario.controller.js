@@ -108,8 +108,14 @@ exports.obterPorID = async (req, res) => {
 exports.atualizar = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nome, nome_usuario, senha, tipo, ativo } = req.body;
+    const { nome, nome_usuario, senha, tipo } = req.body;
     const usuarioLogado = req.usuario;
+
+    // Ativar e desativar só pelas rotas próprias, que têm as travas (ex.: não desativar a si
+    // mesmo). Pelo PUT, o superadmin podia se desativar e travar a administração.
+    if (req.body.ativo !== undefined) {
+      return res.status(400).json({ erro: 'Para ativar ou desativar, use as rotas /desativar e /reativar.' });
+    }
 
     const usuario = await Usuario.findByPk(id);
     if (!usuario) {
@@ -153,13 +159,6 @@ exports.atualizar = async (req, res) => {
         return res.status(400).json({ erro: 'Tipo inválido. Use "admin" ou "superadmin".' });
       }
       usuario.tipo = tipo;
-    }
-
-    if (ativo !== undefined) {
-      if (usuarioLogado.tipo !== 'superadmin') {
-        return res.status(403).json({ erro: 'Apenas super administradores podem ativar/desativar usuários.' });
-      }
-      usuario.ativo = ativo === true || ativo === 'true' || ativo === 1;
     }
 
     usuario.atualizado_por = usuarioLogado.id;
