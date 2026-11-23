@@ -1,4 +1,5 @@
 const partidasService = require('../services/partidas.service');
+const partidaJogadoresService = require('../services/partidaJogadores.service');
 const { ehIdValido } = require('../middlewares/validarIds');
 const { validarInstante, intervaloDoPeriodo } = require('../../helpers/data.helpers');
 const { responderErro } = require('../../helpers/erros');
@@ -14,7 +15,7 @@ const ERRO_JOGADA_EM = 'Campo jogada_em deve ser data e hora ISO 8601 com fuso (
 
 exports.criarPartida = async (req, res) => {
   try {
-    const { id_jogo, nivel, jogada_em } = req.body;
+    const { id_jogo, nivel, jogada_em, participantes } = req.body;
     const criado_por = req.usuario.id;
 
     if (!id_jogo || !nivel || !jogada_em) {
@@ -33,7 +34,13 @@ exports.criarPartida = async (req, res) => {
       return res.status(400).json({ erro: ERRO_JOGADA_EM });
     }
 
-    const partida = await partidasService.criarPartida({ id_jogo, nivel, jogada_em: dataJogada, criado_por });
+    // Opcional: [{ id_jogador, posicao_final?, estatisticas?, vencedor? }], gravados na
+    // mesma transação da partida.
+    if (participantes !== undefined) partidaJogadoresService.validarListaParticipantes(participantes);
+
+    const partida = await partidasService.criarPartida({
+      id_jogo, nivel, jogada_em: dataJogada, criado_por, participantes,
+    });
     return await responderPartida(res, 201, partida.id);
   } catch (err) {
     if (err.name === 'SequelizeForeignKeyConstraintError') {

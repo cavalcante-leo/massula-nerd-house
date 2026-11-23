@@ -1,6 +1,13 @@
-const { PartidaResultado, Jogador } = require('../models');
+const {
+  PartidaResultado, Jogador, JogadorNivelJogo, NivelJogo,
+} = require('../models');
 const { ErroDominio } = require('../../helpers/erros');
+const { ehIdValido } = require('../middlewares/validarIds');
 const jogadorNivelService = require('./jogadorNivel.service');
+
+// Limite de participantes por partida no POST com a lista: barra corpos abusivos, que
+// fariam a transação segurar conexão e locks por muito tempo.
+const MAX_PARTICIPANTES = 100;
 
 const encontrarParticipante = async (id_partida, id_jogador, transaction = null) => {
   return await PartidaResultado.findOne({ where: { id_partida, id_jogador }, transaction });
@@ -80,7 +87,78 @@ const exigirJogadorApto = async (id_jogador, id_jogo, transaction = null) => {
   }
 };
 
-// `transaction` opcional: a criação de partida com participantes (C3) grava tudo numa só.
+// Reescreve a mensagem do ErroDominio com um prefixo (qual participante falhou).
+const comPrefixo = (prefixo, fn) => {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof ErroDominio) throw new ErroDominio(err.status, `${prefixo}: ${err.message}`);
+    throw err;
+  }
+};
+
+/**
+ * Formato da lista `participantes` do POST de partida (sem banco): lista de objetos com
+ * `id_jogador` válido, campos válidos e sem jogador repetido. Lança ErroDominio(400).
+ * As estatísticas são checadas depois, com o config_campos do jogo.
+ */
+const validarListaParticipantes = (lista) => {
+  if (!Array.isArray(lista)) throw new ErroDominio(400, 'participantes deve ser uma lista.');
+  if (lista.length > MAX_PARTICIPANTES) {
+    throw new ErroDominio(400, `Uma partida aceita no máximo ${MAX_PARTICIPANTES} participantes.`);
+  }
+  const vistos = new Set();
+  const repetidos = new Set();
+  lista.forEach((item, i) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new ErroDominio(400, `participantes[${i}] deve ser um objeto.`);
+    }
+    if (!ehIdValido(String(item.id_jogador))) {
+      throw new ErroDominio(400, `participantes[${i}].id_jogador deve ser um inteiro positivo.`);
+    }
+    comPrefixo(`participantes[${i}]`, () => validarCamposParticipante(item));
+    const id = Number(item.id_jogador);
+    if (vistos.has(id)) repetidos.add(id);
+    vistos.add(id);
+  });
+  if (repetidos.size) {
+    throw new ErroDominio(400, `Jogador repetido na partida: ${[...repetidos].join(', ')}.`);
+  }
+};
+
+// Estatísticas de cada participante contra o config_campos do jogo. Lança ErroDominio(400).
+const validarEstatisticasDaLista = (lista, configCampos) => {
+  lista.forEach((item, i) => {
+    comPrefixo(`participantes[${i}]`, () => validarCamposParticipante({ estatisticas: item.estatisticas }, configCampos));
+  });
+};
+
+/**
+ * Versão em lote de exigirJogadorApto, para a criação com participantes: duas consultas
+ * para a lista toda, e o erro cita todos os ids com problema de uma vez.
+ */
+const exigirJogadoresAptos = async (ids, id_jogo, transaction = null) => {
+  const existentes = new Set((await Jogador.findAll({
+    where: { id: ids }, attributes: ['id'], transaction,
+  })).map((j) => j.id));
+  const inexistentes = ids.filter((id) => !existentes.has(id));
+  if (inexistentes.length) {
+    throw new ErroDominio(404, `Jogador não encontrado: ${inexistentes.join(', ')}.`);
+  }
+
+  const comNivel = new Set((await JogadorNivelJogo.findAll({
+    where: { id_jogador: ids },
+    attributes: ['id_jogador'],
+    include: [{ model: NivelJogo, as: 'nivelJogo', attributes: [], where: { id_jogo } }],
+    transaction,
+  })).map((v) => v.id_jogador));
+  const semNivel = ids.filter((id) => !comNivel.has(id));
+  if (semNivel.length) {
+    throw new ErroDominio(400, `Jogadores sem nível cadastrado para o jogo ${id_jogo}: ${semNivel.join(', ')}. Cadastre o nível em PUT /api/jogador-nivel/jogador/:id_jogador/jogo/${id_jogo} antes.`);
+  }
+};
+
+// `transaction` opcional: a criação de partida com participantes grava tudo numa só.
 const adicionarParticipante = async (id_partida, id_jogador, dados = {}, transaction = null) => {
   const existe = await encontrarParticipante(id_partida, id_jogador, transaction);
   if (existe) throw new ErroDominio(409, 'Jogador já está na partida.');
@@ -124,7 +202,10 @@ module.exports = {
   listarParticipantesDaPartida,
   validarEstatisticas,
   validarCamposParticipante,
+  validarListaParticipantes,
+  validarEstatisticasDaLista,
   exigirJogadorApto,
+  exigirJogadoresAptos,
   adicionarParticipante,
   atualizarParticipante,
   removerParticipante,

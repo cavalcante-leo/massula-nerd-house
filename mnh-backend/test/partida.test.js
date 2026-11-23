@@ -421,3 +421,120 @@ describe('validação de participante', () => {
     assert.equal(semPartida.status, 404);
   });
 });
+
+describe('criar partida com participantes (transação única)', () => {
+  let jogo;
+  const j = {};
+
+  before(async () => {
+    const sufixo = Date.now();
+    jogo = (await amb.req('POST', '/jogo/registrar', {
+      nome: `Jogo atômico ${sufixo}`,
+      config_campos: [{ nome: 'pontos', tipo: 'numero' }],
+    }, token)).json;
+    await amb.req('POST', '/nivel-jogo/registrar', { id_jogo: jogo.id, nivel: 1 }, token);
+    for (const nome of ['Ana', 'Bia', 'Caio', 'SemNivel']) {
+      j[nome] = (await amb.req('POST', '/jogador/registrar', { nome: `Atômico ${nome} ${sufixo}` }, token)).json;
+      if (nome !== 'SemNivel') {
+        await amb.req('PUT', `/jogador-nivel/jogador/${j[nome].id}/jogo/${jogo.id}`, { nivel: 1 }, token);
+      }
+    }
+  });
+
+  const criar = (participantes) => amb.req('POST', '/partida/registrar', {
+    id_jogo: jogo.id, nivel: 1, jogada_em: '2026-08-10T22:00:00Z', participantes,
+  }, token);
+  const contar = async () => {
+    const [[l]] = await amb.sequelize.query(
+      `SELECT (SELECT count(*)::int FROM partida WHERE id_jogo = :id) AS partidas,
+              (SELECT count(*)::int FROM partida_resultado pr JOIN partida p ON p.id = pr.id_partida WHERE p.id_jogo = :id) AS resultados`,
+      { replacements: { id: jogo.id } },
+    );
+    return l;
+  };
+
+  it('grava a partida e todos os participantes, com vencedor derivado ou explícito', async () => {
+    const r = await criar([
+      { id_jogador: j.Ana.id, posicao_final: 1, estatisticas: { pontos: 30 } },
+      { id_jogador: String(j.Bia.id), posicao_final: '2', vencedor: true },
+      { id_jogador: j.Caio.id },
+    ]);
+    assert.equal(r.status, 201);
+    assert.equal(r.json.total_jogadores, 3);
+    assert.deepEqual(r.json.vencedores.map((v) => v.id), [j.Ana.id, j.Bia.id]);
+
+    const lista = (await amb.req('GET', `/partida/${r.json.id}/jogadores`, undefined, token)).json;
+    const porId = Object.fromEntries(lista.map((p) => [p.id_jogador, p]));
+    assert.deepEqual(porId[j.Ana.id].estatisticas, { pontos: 30 });
+    assert.equal(porId[j.Bia.id].posicao_final, 2);
+    assert.equal(porId[j.Caio.id].posicao_final, null);
+    assert.equal(porId[j.Caio.id].vencedor, false);
+  });
+
+  it('lista vazia cria a partida sem participantes', async () => {
+    const r = await criar([]);
+    assert.equal(r.status, 201);
+    assert.equal(r.json.total_jogadores, 0);
+  });
+
+  it('jogador sem nível no meio da lista: 400 citando o id e nada gravado', async () => {
+    const antes = await contar();
+    const r = await criar([{ id_jogador: j.Ana.id, posicao_final: 1 }, { id_jogador: j.SemNivel.id }, { id_jogador: j.Bia.id }]);
+    assert.equal(r.status, 400);
+    assert.match(r.json.erro, new RegExp(`sem nível.*${j.SemNivel.id}`));
+    assert.deepEqual(await contar(), antes);
+  });
+
+  it('jogador inexistente: 404 citando o id e nada gravado', async () => {
+    const antes = await contar();
+    const r = await criar([{ id_jogador: j.Ana.id }, { id_jogador: 999999 }]);
+    assert.equal(r.status, 404);
+    assert.match(r.json.erro, /999999/);
+    assert.deepEqual(await contar(), antes);
+  });
+
+  it('falha depois da partida gravada (no 2º participante) desfaz a partida também', async () => {
+    const { PartidaResultado } = require('../src/api/models');
+    const original = PartidaResultado.create;
+    let chamadas = 0;
+    PartidaResultado.create = function (...args) {
+      chamadas += 1;
+      if (chamadas === 2) return Promise.reject(new Error('falha simulada no insert'));
+      return original.apply(this, args);
+    };
+    const antes = await contar();
+    try {
+      const r = await criar([{ id_jogador: j.Ana.id, posicao_final: 1 }, { id_jogador: j.Bia.id }]);
+      assert.equal(r.status, 500);
+      assert.deepEqual(Object.keys(r.json), ['erro']);
+    } finally {
+      PartidaResultado.create = original;
+    }
+    assert.equal(chamadas, 2);
+    assert.deepEqual(await contar(), antes);
+  });
+
+  it('formato inválido responde 400 e nada é gravado', async () => {
+    const antes = await contar();
+    const casos = [
+      'não é lista',
+      { id_jogador: j.Ana.id },
+      [null],
+      [{ posicao_final: 1 }],
+      [{ id_jogador: 'abc' }],
+      [{ id_jogador: j.Ana.id }, { id_jogador: String(j.Ana.id) }],
+      [{ id_jogador: j.Ana.id, posicao_final: 0 }],
+      [{ id_jogador: j.Ana.id, vencedor: 'sim' }],
+      [{ id_jogador: j.Ana.id, estatisticas: { pontos: '10' } }],
+      Array.from({ length: 101 }, (_, i) => ({ id_jogador: i + 1 })),
+    ];
+    for (const participantes of casos) {
+      const r = await criar(participantes);
+      assert.equal(r.status, 400, JSON.stringify(participantes).slice(0, 80));
+      assert.deepEqual(Object.keys(r.json), ['erro']);
+    }
+    const repetido = await criar([{ id_jogador: j.Ana.id }, { id_jogador: j.Ana.id }]);
+    assert.match(repetido.json.erro, new RegExp(`repetido.*${j.Ana.id}`));
+    assert.deepEqual(await contar(), antes);
+  });
+});

@@ -4,9 +4,10 @@ const {
 const { Op } = require('sequelize');
 const { ErroDominio } = require('../../helpers/erros');
 const nivelJogoService = require('./nivelJogo.service');
+const partidaJogadoresService = require('./partidaJogadores.service');
 
-const exigirJogoAtivo = async (id_jogo) => {
-  const jogo = await Jogo.findByPk(id_jogo, { attributes: ['id', 'ativo'] });
+const exigirJogoAtivo = async (id_jogo, transaction = null) => {
+  const jogo = await Jogo.findByPk(id_jogo, { attributes: ['id', 'ativo', 'config_campos'], transaction });
   if (!jogo) throw new ErroDominio(404, `Jogo com id ${id_jogo} não encontrado.`);
   if (!jogo.ativo) throw new ErroDominio(400, 'Jogo desativado: não é possível registrar partidas nele.');
   return jogo;
@@ -85,17 +86,39 @@ const listarPartidas = async (filtros = {}, periodo = null) => {
   return partidas.map(formatarPartida);
 };
 
+/**
+ * Cria a partida e, se vierem, os participantes (formato já validado por
+ * validarListaParticipantes) numa transação só: qualquer erro desfaz tudo, e não sobra
+ * partida pela metade.
+ */
 const criarPartida = async (dados) => {
-  const { id_jogo, nivel, jogada_em, criado_por } = dados;
+  const { id_jogo, nivel, jogada_em, criado_por, participantes = [] } = dados;
 
-  await exigirJogoAtivo(id_jogo);
-  const nivelJogo = await nivelJogoService.exigirNivelAtivo(id_jogo, nivel);
+  return await sequelize.transaction(async (transaction) => {
+    const jogo = await exigirJogoAtivo(id_jogo, transaction);
+    const nivelJogo = await nivelJogoService.exigirNivelAtivo(id_jogo, nivel, transaction);
 
-  return await Partida.create({
-    id_jogo,
-    id_nivel_jogo: nivelJogo.id,
-    jogada_em,
-    criado_por
+    if (participantes.length) {
+      partidaJogadoresService.validarEstatisticasDaLista(participantes, jogo.config_campos || []);
+      const ids = participantes.map((p) => Number(p.id_jogador));
+      await partidaJogadoresService.exigirJogadoresAptos(ids, jogo.id, transaction);
+    }
+
+    const partida = await Partida.create({
+      id_jogo,
+      id_nivel_jogo: nivelJogo.id,
+      jogada_em,
+      criado_por,
+    }, { transaction });
+
+    for (const p of participantes) {
+      await partidaJogadoresService.adicionarParticipante(partida.id, Number(p.id_jogador), {
+        posicao_final: p.posicao_final,
+        estatisticas: p.estatisticas,
+        vencedor: p.vencedor,
+      }, transaction);
+    }
+    return partida;
   });
 };
 
