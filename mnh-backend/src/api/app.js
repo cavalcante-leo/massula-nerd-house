@@ -1,8 +1,15 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const { lerTrustProxy } = require('./config/proxy');
 
 const app = express();
+
+const trustProxy = lerTrustProxy(process.env.TRUST_PROXY);
+if (trustProxy === null) {
+  throw new Error('TRUST_PROXY deve ser um inteiro >= 0 (número de proxies à frente da API).');
+}
+app.set('trust proxy', trustProxy);
 
 const corsOrigins = process.env.CORS_ORIGINS
   ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
