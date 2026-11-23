@@ -72,7 +72,7 @@ describe('formato das respostas de partida e participante', () => {
     assert.equal(criada.json.sucesso, undefined);
     assert.deepEqual(criada.json.jogo, { id: jogo.id, nome: jogo.nome });
     assert.deepEqual(chaves(criada.json.nivelJogo), ['id', 'modelo', 'nivel']);
-    assert.equal(criada.json.vencedor, null);
+    assert.equal(criada.json.nome_vencedor, null);
     assert.equal(criada.json.total_jogadores, 0);
 
     const id = criada.json.id;
@@ -86,7 +86,7 @@ describe('formato das respostas de partida e participante', () => {
 
     for (const p of [obtida, daLista, atualizada.json]) {
       assert.deepEqual(chaves(p), chaves(criada.json));
-      assert.equal(p.vencedor, ana.nome);
+      assert.equal(p.nome_vencedor, ana.nome);
       assert.equal(p.total_jogadores, 2);
     }
   });
@@ -275,7 +275,7 @@ describe('histórico de partidas por jogador', () => {
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.map((p) => p.id), [comAna.id]);
     assert.equal(r.json[0].total_jogadores, 2);
-    assert.equal(r.json[0].vencedor, bia.nome);
+    assert.equal(r.json[0].nome_vencedor, bia.nome);
   });
 
   it('combina com os outros filtros e devolve vazio para quem não jogou', async () => {

@@ -66,7 +66,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 | Jogadores | `/api/jogador` | CRUD, desativar e reativar |
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações) |
 | Catálogo de níveis | `/api/nivel-jogo` | CRUD de `nivel_jogo` por jogo (superadmin para mutações) |
-| Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período. A partida sai sempre no mesmo formato: colunas, `jogo { id, nome }`, `nivelJogo { id, nivel, modelo }`, `vencedor` (nome) e `total_jogadores`. Participante sai com `jogador { id, nome }` |
+| Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período. A partida sai sempre no mesmo formato: colunas, `jogo { id, nome }`, `nivelJogo { id, nivel, modelo }`, `nome_vencedor` (nome de quem venceu, ou `null`) e `total_jogadores`. Participante sai com `jogador { id, nome }` |
 | Presenças | `/api/presenca` | registrar (`POST /registrar/:id_jogador`, a única rota de registro), listar (período e `id_jogador` opcionais), remover (`DELETE /remover/:id`, 204) |
 | Níveis do jogador | `/api/jogador-nivel` | obter/listar/definir nível |
 | Ranking | `/api/ranking` | ranking geral por vitórias (`id_jogo`, `inicio`, `fim` opcionais) |
