@@ -111,6 +111,27 @@ const intervaloDoPeriodo = (inicio, fim) => {
     return { desde, ateExclusivo }
 }
 
+/**
+ * Lê `inicio`/`fim` de filtros que aceitam só **dias** (dd/mm/aaaa ou AAAA-MM-DD), no fuso
+ * do clube e com o dia final inteiro: dashboard e listagem de jogos. (Ranking e listagem de
+ * partidas aceitam também instante com fuso e usam `intervaloDoPeriodo` direto.)
+ *
+ * Retorna `{ erro }` (mensagem para 400) ou `{ diaInicio, diaFim, periodo }`: os dias em
+ * AAAA-MM-DD (ou null = sem limite) e o `{ desde, ateExclusivo }` de `intervaloDoPeriodo`.
+ */
+const lerPeriodoEmDias = ({ inicio, fim } = {}) => {
+    const diaInicio = inicio ? paraDataBanco(inicio) : null
+    const diaFim = fim ? paraDataBanco(fim) : null
+    if ((inicio && !diaInicio) || (fim && !diaFim)) {
+        return { erro: 'inicio/fim inválidos. Use dd/mm/aaaa ou AAAA-MM-DD.' }
+    }
+    if (diaInicio && diaFim && diaInicio > diaFim) {
+        return { erro: 'inicio deve ser anterior ou igual a fim.' }
+    }
+    const periodo = intervaloDoPeriodo(diaInicio ?? undefined, diaFim ?? undefined)
+    return { diaInicio, diaFim, periodo }
+}
+
 // O mesmo dia (AAAA-MM-DD) no mês anterior, cortado no último dia dele: 31/03 → 28 ou 29/02.
 const mesmoDiaNoMesAnterior = (diaBanco) => {
     const [ano, mes, dia] = diaBanco.split('-').map(Number)
@@ -160,6 +181,7 @@ module.exports = {
     hojeNoClube,
     intervaloDoPeriodo,
     mesmoTrechoDoMesAnterior,
+    lerPeriodoEmDias,
     validarData,
     dataEhFutura,
     dataEhPassada,

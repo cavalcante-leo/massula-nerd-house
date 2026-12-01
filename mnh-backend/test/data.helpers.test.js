@@ -2,7 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   validarData, paraDataBanco, formatarParaBanco, validarInstante, intervaloDoPeriodo, hojeNoClube,
-  mesmoTrechoDoMesAnterior,
+  mesmoTrechoDoMesAnterior, lerPeriodoEmDias,
 } = require('../src/helpers/data.helpers');
 
 describe('validarData (dd/mm/aaaa)', () => {
@@ -90,5 +90,28 @@ describe('mesmoTrechoDoMesAnterior', () => {
     assert.deepEqual(mesmoTrechoDoMesAnterior('2026-03-01', '2026-03-31'), { inicio: '2026-02-01', fim: '2026-02-28' });
     assert.deepEqual(mesmoTrechoDoMesAnterior('2028-03-01', '2028-03-31'), { inicio: '2028-02-01', fim: '2028-02-29' });
     assert.deepEqual(mesmoTrechoDoMesAnterior('2026-05-31', '2026-05-31'), { inicio: '2026-04-30', fim: '2026-04-30' });
+  });
+});
+
+describe('lerPeriodoEmDias', () => {
+  it('aceita dd/mm/aaaa e AAAA-MM-DD, com o dia final inteiro no fuso do clube', () => {
+    const r = lerPeriodoEmDias({ inicio: '01/02/2025', fim: '2025-02-28' });
+    assert.equal(r.diaInicio, '2025-02-01');
+    assert.equal(r.diaFim, '2025-02-28');
+    assert.equal(r.periodo.desde.toISOString(), '2025-02-01T03:00:00.000Z');
+    assert.equal(r.periodo.ateExclusivo.toISOString(), '2025-03-01T03:00:00.000Z');
+  });
+
+  it('sem limites (ou vazios): tudo null, sem erro', () => {
+    for (const q of [{}, { inicio: '', fim: '' }, undefined]) {
+      assert.deepEqual(lerPeriodoEmDias(q), { diaInicio: null, diaFim: null, periodo: { desde: null, ateExclusivo: null } });
+    }
+  });
+
+  it('inválido, instante ou invertido: erro', () => {
+    for (const q of [{ inicio: '2025-02-31' }, { fim: 'xx' }, { inicio: '2025-02-01T00:00:00Z' }, { inicio: ['2025-02-01'] }]) {
+      assert.deepEqual(lerPeriodoEmDias(q), { erro: 'inicio/fim inválidos. Use dd/mm/aaaa ou AAAA-MM-DD.' }, JSON.stringify(q));
+    }
+    assert.deepEqual(lerPeriodoEmDias({ inicio: '2025-03-01', fim: '2025-02-01' }), { erro: 'inicio deve ser anterior ou igual a fim.' });
   });
 });

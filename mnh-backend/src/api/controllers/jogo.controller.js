@@ -1,6 +1,6 @@
 const { fn, col, literal } = require('sequelize');
 const { Jogo, Partida, sequelize } = require('../models');
-const { paraDataBanco, intervaloDoPeriodo } = require('../../helpers/data.helpers');
+const { lerPeriodoEmDias } = require('../../helpers/data.helpers');
 const jogoServices = require('../services/jogo.service');
 const { responderErro } = require('../../helpers/erros');
 
@@ -93,18 +93,9 @@ exports.listar = async (req, res) => {
   try {
     // inicio/fim opcionais: só dias, no fuso do clube, com o dia final inteiro (como no
     // dashboard). Com algum dos dois, cada jogo traz também `partidas_periodo`.
-    const { inicio, fim } = req.query;
-    const diaInicio = inicio ? paraDataBanco(inicio) : null;
-    const diaFim = fim ? paraDataBanco(fim) : null;
-    if ((inicio && !diaInicio) || (fim && !diaFim)) {
-      return res.status(400).json({ erro: 'inicio/fim inválidos. Use dd/mm/aaaa ou AAAA-MM-DD.' });
-    }
-    if (diaInicio && diaFim && diaInicio > diaFim) {
-      return res.status(400).json({ erro: 'inicio deve ser anterior ou igual a fim.' });
-    }
-    const periodo = diaInicio || diaFim
-      ? intervaloDoPeriodo(diaInicio ?? undefined, diaFim ?? undefined)
-      : null;
+    const lido = lerPeriodoEmDias(req.query);
+    if (lido.erro) return res.status(400).json({ erro: lido.erro });
+    const periodo = lido.diaInicio || lido.diaFim ? lido.periodo : null;
 
     const where = {};
     if (req.query.ativo === 'true' || req.query.ativo === '1') {
