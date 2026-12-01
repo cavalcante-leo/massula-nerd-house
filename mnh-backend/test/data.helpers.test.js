@@ -115,3 +115,27 @@ describe('lerPeriodoEmDias', () => {
     assert.deepEqual(lerPeriodoEmDias({ inicio: '2025-03-01', fim: '2025-02-01' }), { erro: 'inicio deve ser anterior ou igual a fim.' });
   });
 });
+
+describe('lerPeriodoEmDias: periodo=mes_atual', () => {
+  it('do dia 01 até hoje, no fuso do clube', () => {
+    const r = lerPeriodoEmDias({ periodo: 'mes_atual' }, new Date('2026-11-18T15:00:00Z'));
+    assert.equal(r.diaInicio, '2026-11-01');
+    assert.equal(r.diaFim, '2026-11-18');
+  });
+
+  it('01h UTC do dia 1º ainda é o mês anterior no clube', () => {
+    const r = lerPeriodoEmDias({ periodo: 'mes_atual' }, new Date('2026-12-01T01:00:00Z'));
+    assert.equal(r.diaInicio, '2026-11-01');
+    assert.equal(r.diaFim, '2026-11-30');
+  });
+
+  it('outro valor, ou junto com inicio/fim: erro', () => {
+    const erro = { erro: 'periodo aceita só "mes_atual", e sem inicio nem fim.' };
+    for (const q of [
+      { periodo: 'mes_anterior' }, { periodo: '' }, { periodo: ['mes_atual'] },
+      { periodo: 'mes_atual', inicio: '2026-11-01' }, { periodo: 'mes_atual', fim: '2026-11-30' },
+    ]) {
+      assert.deepEqual(lerPeriodoEmDias(q), erro, JSON.stringify(q));
+    }
+  });
+});

@@ -111,15 +111,28 @@ const intervaloDoPeriodo = (inicio, fim) => {
     return { desde, ateExclusivo }
 }
 
+const ERRO_PERIODO_NOMEADO = 'periodo aceita só "mes_atual", e sem inicio nem fim.'
+
 /**
  * Lê `inicio`/`fim` de filtros que aceitam só **dias** (dd/mm/aaaa ou AAAA-MM-DD), no fuso
  * do clube e com o dia final inteiro: dashboard e listagem de jogos. (Ranking e listagem de
  * partidas aceitam também instante com fuso e usam `intervaloDoPeriodo` direto.)
  *
+ * `periodo=mes_atual` troca os dois pelo mês corrente até hoje, calculados aqui no servidor
+ * (hojeNoClube), para a tela não depender do relógio do navegador. Junto com `inicio`/`fim`
+ * é ambíguo e vira erro.
+ *
  * Retorna `{ erro }` (mensagem para 400) ou `{ diaInicio, diaFim, periodo }`: os dias em
  * AAAA-MM-DD (ou null = sem limite) e o `{ desde, ateExclusivo }` de `intervaloDoPeriodo`.
+ * `agora` só existe para teste.
  */
-const lerPeriodoEmDias = ({ inicio, fim } = {}) => {
+const lerPeriodoEmDias = ({ inicio, fim, periodo: nomeado } = {}, agora = new Date()) => {
+    if (nomeado !== undefined) {
+        if (nomeado !== 'mes_atual' || inicio || fim) return { erro: ERRO_PERIODO_NOMEADO }
+        const hoje = hojeNoClube(agora)
+        inicio = `${hoje.slice(0, 8)}01`
+        fim = hoje
+    }
     const diaInicio = inicio ? paraDataBanco(inicio) : null
     const diaFim = fim ? paraDataBanco(fim) : null
     if ((inicio && !diaInicio) || (fim && !diaFim)) {

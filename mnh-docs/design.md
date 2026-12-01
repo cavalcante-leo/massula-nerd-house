@@ -207,7 +207,7 @@ Colunas e campos de estatística de partida são **sempre dinâmicos**, a partir
 - Cartão de algodão centralizado sobre a mesa, com a logo acima, campos Usuário e Senha e o botão principal "Entrar". Erro em frase, abaixo do botão; 429 diz para esperar e tentar de novo.
 
 ### 5.2 Início
-- **Endpoints:** `GET /api/dashboard?inicio=<dia 01>&fim=<hoje>&comparar=mes_anterior` (KPIs com variação, `por_dia` para os mini gráficos e o gráfico, `mais_jogados` e últimas partidas); `GET /api/presenca/listar` do dia (Na casa hoje); `GET /api/ranking` (Mais vitórias).
+- **Endpoints:** `GET /api/dashboard?periodo=mes_atual&comparar=mes_anterior` (`periodo` com os dias usados, que dão a data do `h1` e o "hoje" do gráfico; KPIs com variação, `por_dia` para os mini gráficos e o gráfico, `mais_jogados` e últimas partidas); `GET /api/presenca/listar` do dia (Na casa hoje); `GET /api/ranking` (Mais vitórias).
 - Cabeçalho: só o `h1` com a data. Sem seletor de período e sem subtítulo.
 - Linha 1: cartão **Na casa hoje** (2.4) + quatro **indicadores** na ordem Jogadores ativos, Partidas, Presenças, Jogos ativos. Partidas e Presenças levam o mini gráfico do mês. A variação compara com o mês anterior ("+12 que outubro", "−3% que outubro") ou diz o novo ("+9 no mês", "2 novos na estante").
 - Linha 2: **Presenças por dia** (barras do mês, eixo 0/15/30/45, hoje em vinho com rótulo "23 hoje") e **Mais vitórias** (top 7: posição, nome, vitórias; link "Ranking").
@@ -231,7 +231,7 @@ Colunas e campos de estatística de partida são **sempre dinâmicos**, a partir
 - Cartão de perfil (avatar grande, nome, contatos, dado da patente, presenças) com "Marcar presença", "Editar" e "Desativar". Abas: Estatísticas, Níveis (nível por jogo, editável), Histórico de presenças.
 
 ### 5.6 Jogos: catálogo
-- **Endpoint:** `GET /api/jogo/listar?inicio=<dia 01>&fim=<hoje>` (`partidas_periodo` para o "N no mês"). Criar, editar e desativar só `superadmin`.
+- **Endpoint:** `GET /api/jogo/listar?periodo=mes_atual` (`partidas_periodo` para o "N no mês"). Criar, editar e desativar só `superadmin`.
 - Grade de **capas** (2.4). Inativos em cinza, com "Reativar" para `superadmin`.
 
 ### 5.7 Jogo: cadastro e edição (superadmin)
@@ -296,15 +296,15 @@ Os dados do mockup que não são colunas simples já vêm prontos da API. O form
 | "Veio hoje" e desfazer | `presenca_hoje` (`{ id }` ou `null`) em cada jogador de `GET /api/jogador/listar`. "Hoje" é o do clube, pelo relógio do servidor. "Marcar" chama `POST /api/presenca/registrar/:id_jogador` **sem `data`** (vale hoje no clube); desfazer chama `DELETE /api/presenca/remover/:id` com o `id` de `presenca_hoje` ou da resposta do registro. |
 | Coluna Última presença | `ultima_presenca` (`AAAA-MM-DD` ou `null`) no jogador. Depois do "Marcar", a linha usa a data devolvida pelo registro. |
 | Paginação "Mostrar mais 20" e ordem "mais presenças" | No cliente: `GET /api/jogador/listar` devolve a lista inteira, e busca, filtro de patente, ordem e paginação acontecem sobre ela. |
-| Variação dos KPIs ("+12 que outubro") | `GET /api/dashboard?inicio=<dia 01>&fim=<hoje>&comparar=mes_anterior` devolve `anterior` com o **mesmo trecho do mês anterior** (01–18/11 contra 01–18/10; no dia 31, o mês anterior curto termina no último dia). |
+| Variação dos KPIs ("+12 que outubro") | `GET /api/dashboard?periodo=mes_atual&comparar=mes_anterior` devolve `anterior` com o **mesmo trecho do mês anterior** (01–18/11 contra 01–18/10; no dia 31, o mês anterior curto termina no último dia). |
 | "+9 no mês" e "2 novos na estante" | `novos_jogadores` e `novos_jogos` do período (cadastros por `criado_em`). |
 | Mini gráficos e Presenças por dia | `por_dia: [{ dia, presencas, partidas }]`, um item por dia do período, com zeros, e a partida no dia do clube. |
 | Mais jogados | `mais_jogados: [{ id, nome, partidas }]`, top 5 do período. |
-| "N no mês" nas capas | `partidas_periodo` em cada jogo de `GET /api/jogo/listar?inicio=<dia 01>&fim=<hoje>`. |
+| "N no mês" nas capas | `partidas_periodo` em cada jogo de `GET /api/jogo/listar?periodo=mes_atual`. |
 | Imagem da capa | `imagem_url` do jogo (URL `https` ou `null`). |
 | Dias fechados no calendário | Não existe dado de funcionamento; o mockup supõe terças fechadas (ver 8). |
 
-Os `<hoje>` e `<dia 01>` dos parâmetros são calculados no frontend com o offset fixo do clube (-03:00, sem horário de verão), nunca com o fuso do navegador; das 21h à meia-noite, o fuso do navegador ou o UTC já estariam no dia seguinte. KPIs, variação, séries, mais jogados e últimas partidas saem de uma chamada só ao `GET /api/dashboard`; "Na casa hoje" (`presenca/listar` do dia) e "Mais vitórias" (`ranking`) são chamadas à parte.
+O mês corrente e o "hoje" vêm do servidor (`periodo=mes_atual`, no fuso do clube): o frontend não calcula datas com o relógio do navegador, e usa o `periodo` devolvido pelo dashboard para a data do `h1` e o dia destacado no gráfico. Quando precisar de um dia fora disso (calendário), usar o offset fixo do clube (-03:00), nunca o fuso do navegador. KPIs, variação, séries, mais jogados e últimas partidas saem de uma chamada só ao `GET /api/dashboard`; "Na casa hoje" (`presenca/listar` do dia) e "Mais vitórias" (`ranking`) são chamadas à parte.
 
 ## 8. Decisões em aberto
 

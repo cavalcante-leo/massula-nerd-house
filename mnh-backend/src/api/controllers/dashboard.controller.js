@@ -37,7 +37,9 @@ exports.obter = async (req, res) => {
       anterior,
       { porDia },
     );
-    return res.json(dashboard);
+    // Os dias usados (os pedidos, ou os do mes_atual calculados no servidor), para a tela
+    // saber o "hoje" do clube sem olhar o relógio do navegador.
+    return res.json({ periodo: { inicio: diaInicio, fim: diaFim }, ...dashboard });
   } catch (err) {
     return responderErro(res, err, 'Erro ao obter o dashboard.');
   }

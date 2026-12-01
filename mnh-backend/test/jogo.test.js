@@ -1,6 +1,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { prepararAmbiente } = require('./helpers/ambiente');
+const { hojeNoClube } = require('../src/helpers/data.helpers');
 
 // Um ambiente por arquivo (ver helpers/ambiente.js).
 let amb;
@@ -157,6 +158,17 @@ describe('jogo: partidas_periodo na listagem', () => {
     assert.equal((await daLista('inicio=2018-10-01')).partidas_periodo, 1);
     assert.equal((await daLista('fim=2018-09-01')).partidas_periodo, 1);
     assert.equal((await daLista('inicio=2018-08-01&fim=2018-08-31')).partidas_periodo, 0);
+  });
+
+  it('periodo=mes_atual: igual a pedir do dia 01 até hoje do clube', async () => {
+    const hoje = hojeNoClube();
+    await amb.req('POST', '/partida/registrar', { id_jogo: jogo.id, nivel: 1, jogada_em: new Date().toISOString() }, token);
+    const nomeado = await daLista('periodo=mes_atual');
+    const explicito = await daLista(`inicio=${hoje.slice(0, 8)}01&fim=${hoje}`);
+    assert.equal(nomeado.partidas_periodo, explicito.partidas_periodo);
+    assert.ok(nomeado.partidas_periodo >= 1);
+    const r = await amb.req('GET', '/jogo/listar?periodo=mes_atual&fim=2018-09-30', undefined, token);
+    assert.equal(r.status, 400);
   });
 
   it('sem período, o campo não sai', async () => {

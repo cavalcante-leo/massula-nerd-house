@@ -86,8 +86,9 @@ describe('dashboard', () => {
     const tudo = await dashboard();
     assert.deepEqual(Object.keys(tudo).sort(), [
       'anterior', 'jogadores_ativos', 'jogos_ativos', 'mais_jogados', 'novos_jogadores', 'novos_jogos', 'partidas',
-      'por_dia', 'presencas', 'ultimas_partidas',
+      'periodo', 'por_dia', 'presencas', 'ultimas_partidas',
     ]);
+    assert.deepEqual(tudo.periodo, { inicio: null, fim: null });
     assert.ok(Array.isArray(tudo.mais_jogados));
     assert.equal(tudo.anterior, null);
     assert.equal(tudo.por_dia, null);
@@ -160,6 +161,24 @@ describe('dashboard', () => {
     const longo = await dashboard('inicio=2024-01-01&fim=2025-01-01');
     assert.equal(longo.por_dia, null);
     assert.equal(typeof longo.partidas, 'number');
+  });
+
+  it('periodo=mes_atual: igual a pedir do dia 01 até hoje do clube, e devolve os dias', async () => {
+    const hoje = hojeNoClube();
+    const inicioMes = `${hoje.slice(0, 8)}01`;
+    const nomeado = await dashboard('periodo=mes_atual&comparar=mes_anterior');
+    const explicito = await dashboard(`inicio=${inicioMes}&fim=${hoje}&comparar=mes_anterior`);
+    assert.deepEqual(nomeado.periodo, { inicio: inicioMes, fim: hoje });
+    assert.deepEqual(nomeado, explicito);
+    assert.deepEqual(depois.periodo, { inicio: '2025-02-01', fim: '2025-02-28' });
+  });
+
+  it('periodo inválido ou junto com inicio/fim responde 400', async () => {
+    for (const q of ['periodo=mes_anterior', 'periodo=', 'periodo=mes_atual&inicio=2025-02-01']) {
+      const r = await amb.req('GET', `/dashboard?${q}`, undefined, token);
+      assert.equal(r.status, 400, q);
+      assert.deepEqual(r.json, { erro: 'periodo aceita só "mes_atual", e sem inicio nem fim.' });
+    }
   });
 
   it('comparar inválido responde 400', async () => {
