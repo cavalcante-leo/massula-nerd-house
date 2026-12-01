@@ -85,10 +85,11 @@ describe('dashboard', () => {
   it('sem período soma tudo; dados do período cabem no total', async () => {
     const tudo = await dashboard();
     assert.deepEqual(Object.keys(tudo).sort(), [
-      'anterior', 'jogadores_ativos', 'jogos_ativos', 'novos_jogadores', 'novos_jogos', 'partidas', 'presencas',
-      'ultimas_partidas',
+      'anterior', 'jogadores_ativos', 'jogos_ativos', 'novos_jogadores', 'novos_jogos', 'partidas', 'por_dia',
+      'presencas', 'ultimas_partidas',
     ]);
     assert.equal(tudo.anterior, null);
+    assert.equal(tudo.por_dia, null);
     assert.ok(tudo.partidas >= depois.partidas + 1);
     assert.ok(tudo.presencas >= depois.presencas + 1);
   });
@@ -129,6 +130,35 @@ describe('dashboard', () => {
     assert.equal(depoisHoje.novos_jogos - antesHoje.novos_jogos, 1);
     // Fevereiro de 2025 não tem cadastro: tudo foi criado agora.
     assert.equal((await dashboard(FEVEREIRO)).novos_jogadores, 0);
+  });
+
+  it('por_dia: um item por dia do período, zeros incluídos, somando os totais', () => {
+    assert.equal(depois.por_dia.length, 28);
+    assert.equal(depois.por_dia[0].dia, '2025-02-01');
+    assert.equal(depois.por_dia[27].dia, '2025-02-28');
+    assert.deepEqual(Object.keys(depois.por_dia[0]).sort(), ['dia', 'partidas', 'presencas']);
+    const soma = (campo) => depois.por_dia.reduce((t, d) => t + d[campo], 0);
+    assert.equal(soma('partidas'), depois.partidas);
+    assert.equal(soma('presencas'), depois.presencas);
+    const diferenca = (dia, campo) => depois.por_dia.find((d) => d.dia === dia)[campo]
+      - antes.por_dia.find((d) => d.dia === dia)[campo];
+    // 23h30 de 28/02 em Brasília (02h30 de 01/03 em UTC) conta no dia 28.
+    assert.equal(diferenca('2025-02-28', 'partidas'), 1);
+    assert.equal(diferenca('2025-02-03', 'partidas'), 1);
+    assert.equal(diferenca('2025-02-10', 'presencas'), 1);
+    assert.equal(diferenca('2025-02-28', 'presencas'), 1);
+    assert.equal(diferenca('2025-02-11', 'presencas'), 0); // removida
+    assert.equal(diferenca('2025-02-15', 'partidas'), 0);
+  });
+
+  it('por_dia: null sem início ou fim e acima de 366 dias', async () => {
+    assert.equal((await dashboard('inicio=2025-02-01')).por_dia, null);
+    assert.equal((await dashboard('fim=2025-02-01')).por_dia, null);
+    const ano = await dashboard('inicio=2024-01-01&fim=2024-12-31'); // bissexto: 366 dias
+    assert.equal(ano.por_dia.length, 366);
+    const longo = await dashboard('inicio=2024-01-01&fim=2025-01-01');
+    assert.equal(longo.por_dia, null);
+    assert.equal(typeof longo.partidas, 'number');
   });
 
   it('comparar inválido responde 400', async () => {

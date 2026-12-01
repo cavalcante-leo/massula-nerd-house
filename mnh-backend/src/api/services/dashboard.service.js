@@ -1,6 +1,7 @@
 const { QueryTypes, Transaction } = require('sequelize');
 const { sequelize } = require('../models');
 const partidasService = require('./partidas.service');
+const { FUSO_CLUBE } = require('../../helpers/data.helpers');
 
 const ULTIMAS_PARTIDAS = 5;
 
@@ -44,6 +45,26 @@ const colunasDoPeriodo = (c, prefixo) => `
   (SELECT COUNT(*) FROM jogador WHERE ${c.criado})::int AS ${prefixo}novos_jogadores,
   (SELECT COUNT(*) FROM jogo WHERE ${c.criado})::int AS ${prefixo}novos_jogos`;
 
+// Série diária do período (dias AAAA-MM-DD, inclusivos), com 0 nos dias sem nada.
+// O dia da partida é o de `jogada_em` no fuso do clube. `AT TIME ZONE` com INTERVAL segue o
+// sinal ISO (-03:00 = 3h atrás de UTC); com texto ('-03:00') o Postgres usa a convenção
+// POSIX e inverte o sinal, jogando a partida das 23h30 para o dia seguinte. É o mesmo
+// FUSO_CLUBE de `intervaloDoPeriodo`, então a soma da série bate com `partidas`.
+const SQL_POR_DIA = (c) => `
+  SELECT to_char(d.dia, 'YYYY-MM-DD') AS dia,
+         COALESCE(pr.total, 0)::int AS presencas,
+         COALESCE(pa.total, 0)::int AS partidas
+  FROM generate_series(CAST(:diaInicio AS date), CAST(:diaFim AS date), INTERVAL '1 day') AS d(dia)
+  LEFT JOIN (
+    SELECT jp.data_presenca AS dia, COUNT(*) AS total
+    FROM jogador_presenca jp WHERE ${c.presenca} GROUP BY 1
+  ) pr ON pr.dia = d.dia::date
+  LEFT JOIN (
+    SELECT (p.jogada_em AT TIME ZONE CAST(:fusoClube AS interval))::date AS dia, COUNT(*) AS total
+    FROM partida p WHERE ${c.partida} GROUP BY 1
+  ) pa ON pa.dia = d.dia::date
+  ORDER BY d.dia`;
+
 /**
  * KPIs e partidas recentes do dashboard (mnh-docs/design.md, 5.2). As agregações dos
  * RF-004/005/006 (jogador e jogo da semana/mês/ano etc.) não entram aqui.
@@ -52,20 +73,23 @@ const colunasDoPeriodo = (c, prefixo) => `
  *   ranking e na patente.
  * - `novos_jogadores` e `novos_jogos`: cadastrados no período (`criado_em`), ativos ou não.
  * - `anterior`: as mesmas quatro contagens no período de comparação, ou null.
+ * - `por_dia`: `[{ dia, presencas, partidas }]` para cada dia do período, ou null quando
+ *   `opcoes.porDia` é falso (período sem início ou fim, ou longo demais).
  * - `ultimas_partidas`: as 5 mais recentes do período, no formato padrão da partida.
  *
  * `periodo`: `{ desde, ateExclusivo }`; `dias`: `{ inicio, fim }` em AAAA-MM-DD. Ambos com
  * campos opcionais (sem limite = desde sempre / até hoje). `anterior`: `{ periodo, dias }`
  * no mesmo formato, ou null.
  *
- * Os números saem numa consulta só: o pool tem 5 conexões, e várias consultas em
- * paralelo por requisição esgotariam o pool com poucos acessos simultâneos.
+ * Os totais saem numa consulta só, e a série e as últimas partidas vêm depois, em sequência:
+ * o pool tem 5 conexões, e várias consultas em paralelo por requisição esgotariam o pool
+ * com poucos acessos simultâneos.
  *
  * Todas as leituras rodam em sequência numa transação REPEATABLE READ e READ ONLY: uma
  * conexão só, e um snapshot único (os totais e as últimas partidas veem o mesmo momento,
  * mesmo com partidas sendo gravadas durante a requisição).
  */
-const obterDashboard = async (periodo, dias, anterior = null) => {
+const obterDashboard = async (periodo, dias, anterior = null, opcoes = {}) => {
   const replacements = {};
   const atual = condicoesDoPeriodo(periodo, dias, '', replacements);
   const colunasAnterior = anterior
@@ -106,8 +130,17 @@ const obterDashboard = async (periodo, dias, anterior = null) => {
           : null,
       };
 
+      // A série precisa dos dois limites (generate_series); sem eles, null mesmo se pedida.
+      const por_dia = opcoes.porDia && dias.inicio && dias.fim
+        ? await sequelize.query(SQL_POR_DIA(atual), {
+          replacements: { ...replacements, fusoClube: FUSO_CLUBE },
+          type: QueryTypes.SELECT,
+          transaction,
+        })
+        : null;
+
       const ultimas_partidas = await partidasService.listarPartidas({}, periodo, ULTIMAS_PARTIDAS, transaction);
-      return { ...totais, ultimas_partidas };
+      return { ...totais, por_dia, ultimas_partidas };
     },
   );
 };
