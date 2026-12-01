@@ -13,8 +13,8 @@ after(async () => { await amb?.encerrar(); });
 
 const CAMPOS_JOGADOR = [
   'ativo', 'atualizado_em', 'atualizado_por', 'criado_em', 'criado_por', 'id', 'instagram',
-  'nome', 'patente', 'telefone', 'total_presencas',
-];
+  'nome', 'patente', 'telefone', 'total_presencas', 'ultima_presenca',
+].sort();
 
 describe('jogador: respostas no envelope padrão', () => {
   let jogador;
@@ -71,5 +71,39 @@ describe('jogador: respostas no envelope padrão', () => {
       assert.equal(r.status, 404, url);
       assert.ok(r.json.erro);
     }
+  });
+});
+
+describe('jogador: ultima_presenca', () => {
+  let jogador;
+  const presenca = (data) => amb.req('POST', `/presenca/registrar/${jogador.id}`, { data }, token);
+  const naLista = async () => (await amb.req('GET', '/jogador/listar', undefined, token)).json.find((j) => j.id === jogador.id);
+  const noDetalhe = async () => (await amb.req('GET', `/jogador/listar/${jogador.id}`, undefined, token)).json;
+
+  before(async () => {
+    jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Última ${Date.now()}` }, token)).json;
+  });
+
+  it('sem presença: null no cadastro, na lista e no detalhe', async () => {
+    assert.equal(jogador.ultima_presenca, null);
+    assert.equal((await naLista()).ultima_presenca, null);
+    assert.equal((await noDetalhe()).ultima_presenca, null);
+  });
+
+  it('é a data mais recente (AAAA-MM-DD), não a última registrada', async () => {
+    assert.equal((await presenca('15/03/2026')).status, 201);
+    assert.equal((await presenca('02/01/2026')).status, 201);
+    assert.equal((await naLista()).ultima_presenca, '2026-03-15');
+    const detalhe = await noDetalhe();
+    assert.equal(detalhe.ultima_presenca, '2026-03-15');
+    assert.equal(detalhe.total_presencas, 2);
+  });
+
+  it('presença removida não conta', async () => {
+    const lista = (await amb.req('GET', `/presenca/listar?id_jogador=${jogador.id}`, undefined, token)).json;
+    const marco = lista.find((p) => p.data_presenca === '2026-03-15');
+    assert.equal((await amb.req('DELETE', `/presenca/remover/${marco.id}`, undefined, token)).status, 204);
+    assert.equal((await naLista()).ultima_presenca, '2026-01-02');
+    assert.equal((await noDetalhe()).ultima_presenca, '2026-01-02');
   });
 });

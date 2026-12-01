@@ -1,5 +1,5 @@
 const { JogadorPresenca, Jogador, sequelize } = require('../models');
-const { Op, UniqueConstraintError } = require('sequelize');
+const { Op, UniqueConstraintError, fn, col } = require('sequelize');
 const dataHelpers = require('../../helpers/data.helpers');
 const jogadorService = require('./jogador.service');
 const { ErroDominio } = require('../../helpers/erros');
@@ -7,6 +7,21 @@ const { ErroDominio } = require('../../helpers/erros');
 // Presença removida fica com ativo = false (soft delete) e não conta para total nem patente.
 const contarPresencasPorJogador = async (id_jogador, transaction = null) => {
   return await JogadorPresenca.count({ where: { id_jogador, ativo: true }, transaction });
+};
+
+// Resumo das presenças ativas de um jogador, numa consulta só: total e a data mais recente
+// (AAAA-MM-DD, ou null se nunca veio). Mesmo critério do `GET /jogador/listar`.
+const resumoDePresencasDoJogador = async (id_jogador, transaction = null) => {
+  const resumo = await JogadorPresenca.findOne({
+    where: { id_jogador, ativo: true },
+    attributes: [
+      [fn('COUNT', col('id')), 'total'],
+      [fn('MAX', col('data_presenca')), 'ultima'],
+    ],
+    raw: true,
+    transaction,
+  });
+  return { total: Number(resumo?.total) || 0, ultima: resumo?.ultima ?? null };
 };
 
 const verificarPresencaNaData = async (id_jogador, data_presenca, transaction = null) => {
@@ -100,6 +115,7 @@ const removerPresenca = async (id, atualizado_por) => {
 module.exports = {
   removerPresenca,
   contarPresencasPorJogador,
+  resumoDePresencasDoJogador,
   verificarPresencaNaData,
   registrarNovaPresenca,
   registrarPresencaDoJogador,

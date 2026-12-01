@@ -4,17 +4,20 @@ const jogadorServices = require('../services/jogador.service');
 const presencaService = require('../services/presenca.service');
 const { responderErro } = require('../../helpers/erros');
 
-// Formato único do jogador em todas as respostas: as colunas + total de presenças ativas e
-// a patente calculada a partir dele.
-const comPresencas = (jogadorJson, totalPresencas) => ({
+// Formato único do jogador em todas as respostas: as colunas + o resumo das presenças
+// ativas (total, patente calculada a partir dele e a data da última, ou null).
+const comPresencas = (jogadorJson, { total, ultima }) => ({
   ...jogadorJson,
-  total_presencas: totalPresencas,
-  patente: jogadorServices.calcularPatente(totalPresencas),
+  total_presencas: total,
+  patente: jogadorServices.calcularPatente(total),
+  ultima_presenca: ultima,
 });
 
+const SEM_PRESENCAS = { total: 0, ultima: null };
+
 const responderJogador = async (res, status, jogador) => {
-  const total = await presencaService.contarPresencasPorJogador(jogador.id);
-  return res.status(status).json(comPresencas(jogador.toJSON(), total));
+  const resumo = await presencaService.resumoDePresencasDoJogador(jogador.id);
+  return res.status(status).json(comPresencas(jogador.toJSON(), resumo));
 };
 
 // CREATE
@@ -35,7 +38,7 @@ exports.registrar = async (req, res) => {
       criado_por
     });
 
-    return res.status(201).json(comPresencas(jogador.toJSON(), 0));
+    return res.status(201).json(comPresencas(jogador.toJSON(), SEM_PRESENCAS));
   } catch (err) {
     return responderErro(res, err, 'Erro ao registrar jogador.');
   }
@@ -55,7 +58,10 @@ exports.listar = async (req, res) => {
     const jogadores = await Jogador.findAll({
       where,
       attributes: {
-        include: [[fn('COUNT', col('presencas.id')), 'total_presencas']],
+        include: [
+          [fn('COUNT', col('presencas.id')), 'total_presencas'],
+          [fn('MAX', col('presencas.data_presenca')), 'ultima_presenca'],
+        ],
       },
       include: [{
         model: JogadorPresenca,
@@ -72,8 +78,8 @@ exports.listar = async (req, res) => {
     });
 
     const resposta = jogadores.map((j) => {
-      const obj = j.toJSON();
-      return comPresencas(obj, Number(obj.total_presencas) || 0);
+      const { total_presencas, ultima_presenca, ...obj } = j.toJSON();
+      return comPresencas(obj, { total: Number(total_presencas) || 0, ultima: ultima_presenca ?? null });
     });
 
     return res.status(200).json(resposta);
