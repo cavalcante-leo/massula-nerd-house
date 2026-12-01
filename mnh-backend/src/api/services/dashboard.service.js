@@ -1,4 +1,4 @@
-const { QueryTypes } = require('sequelize');
+const { QueryTypes, Transaction } = require('sequelize');
 const { sequelize } = require('../models');
 const partidasService = require('./partidas.service');
 
@@ -18,6 +18,10 @@ const ULTIMAS_PARTIDAS = 5;
  *
  * Os quatro números saem numa consulta só: o pool tem 5 conexões, e várias consultas em
  * paralelo por requisição esgotariam o pool com poucos acessos simultâneos.
+ *
+ * Todas as leituras rodam em sequência numa transação REPEATABLE READ e READ ONLY: uma
+ * conexão só, e um snapshot único (os totais e as últimas partidas veem o mesmo momento,
+ * mesmo com partidas sendo gravadas durante a requisição).
  */
 const obterDashboard = async (periodo, dias) => {
   const condPartida = ['p.ativo = true'];
@@ -40,18 +44,27 @@ const obterDashboard = async (periodo, dias) => {
     replacements.diaFim = dias.fim;
   }
 
-  const [totais] = await sequelize.query(
-    `
-    SELECT (SELECT COUNT(*) FROM jogador WHERE ativo = true)::int AS jogadores_ativos,
-           (SELECT COUNT(*) FROM jogo WHERE ativo = true)::int AS jogos_ativos,
-           (SELECT COUNT(*) FROM partida p WHERE ${condPartida.join(' AND ')})::int AS partidas,
-           (SELECT COUNT(*) FROM jogador_presenca jp WHERE ${condPresenca.join(' AND ')})::int AS presencas
-    `,
-    { replacements, type: QueryTypes.SELECT },
-  );
+  return await sequelize.transaction(
+    { isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ },
+    async (transaction) => {
+      // O `readOnly` do Sequelize só escolhe réplica; o READ ONLY do Postgres é este SET,
+      // que precisa vir antes da primeira leitura da transação.
+      await sequelize.query('SET TRANSACTION READ ONLY', { transaction });
 
-  const ultimas_partidas = await partidasService.listarPartidas({}, periodo, ULTIMAS_PARTIDAS);
-  return { ...totais, ultimas_partidas };
+      const [totais] = await sequelize.query(
+        `
+        SELECT (SELECT COUNT(*) FROM jogador WHERE ativo = true)::int AS jogadores_ativos,
+               (SELECT COUNT(*) FROM jogo WHERE ativo = true)::int AS jogos_ativos,
+               (SELECT COUNT(*) FROM partida p WHERE ${condPartida.join(' AND ')})::int AS partidas,
+               (SELECT COUNT(*) FROM jogador_presenca jp WHERE ${condPresenca.join(' AND ')})::int AS presencas
+        `,
+        { replacements, type: QueryTypes.SELECT, transaction },
+      );
+
+      const ultimas_partidas = await partidasService.listarPartidas({}, periodo, ULTIMAS_PARTIDAS, transaction);
+      return { ...totais, ultimas_partidas };
+    },
+  );
 };
 
 module.exports = { obterDashboard };

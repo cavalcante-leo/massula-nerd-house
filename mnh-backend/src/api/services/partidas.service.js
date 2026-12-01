@@ -59,7 +59,8 @@ const obterPartida = async (id) => {
 
 // `periodo`: `{ desde, ateExclusivo }` de `intervaloDoPeriodo` (data.helpers), ou null.
 // `limite`: opcional, as N mais recentes (o dashboard usa 5).
-const listarPartidas = async (filtros = {}, periodo = null, limite = null) => {
+// `transaction`: opcional, para ler no mesmo snapshot de quem chama (o dashboard).
+const listarPartidas = async (filtros = {}, periodo = null, limite = null, transaction = null) => {
   const where = {};
   if (filtros.id_jogo) where.id_jogo = filtros.id_jogo;
   if (filtros.id_nivel_jogo) where.id_nivel_jogo = filtros.id_nivel_jogo;
@@ -70,6 +71,7 @@ const listarPartidas = async (filtros = {}, periodo = null, limite = null) => {
       attributes: ['id_partida'],
       where: { id_jogador: filtros.id_jogador },
       raw: true,
+      transaction,
     });
     where.id = participacoes.map((r) => r.id_partida);
   }
@@ -84,6 +86,7 @@ const listarPartidas = async (filtros = {}, periodo = null, limite = null) => {
     // id desempata partidas no mesmo instante: ordem estável, e o limite não oscila.
     order: [['jogada_em', 'DESC'], ['id', 'DESC']],
     ...(limite ? { limit: limite } : {}),
+    transaction,
   });
 
   return partidas.map(formatarPartida);
