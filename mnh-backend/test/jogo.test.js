@@ -13,7 +13,7 @@ after(async () => { await amb?.encerrar(); });
 
 const CAMPOS_JOGO = [
   'ativo', 'atualizado_em', 'atualizado_por', 'config_campos', 'criado_em', 'criado_por',
-  'descricao', 'id', 'nome', 'total_partidas',
+  'descricao', 'id', 'imagem_url', 'nome', 'total_partidas',
 ];
 const CAMPOS_NIVEL = [
   'ativo', 'atualizado_em', 'atualizado_por', 'criado_em', 'criado_por', 'id', 'id_jogo',
