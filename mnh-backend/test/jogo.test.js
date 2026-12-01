@@ -66,6 +66,68 @@ describe('jogo: respostas no envelope padrão', () => {
   });
 });
 
+describe('jogo: imagem_url (capa)', () => {
+  const CAPA = 'https://exemplo.com/capas/catan.jpg';
+  const ERRO = { erro: 'imagem_url deve ser uma URL https ou null.' };
+  let jogo;
+
+  before(async () => {
+    const r = await amb.req('POST', '/jogo/registrar', { nome: `Capa ${Date.now()}`, imagem_url: `  ${CAPA}  ` }, token);
+    assert.equal(r.status, 201);
+    jogo = r.json;
+  });
+
+  it('registrar aceita https e grava sem espaços; sem o campo, fica null', async () => {
+    assert.equal(jogo.imagem_url, CAPA);
+    const semCapa = (await amb.req('POST', '/jogo/registrar', { nome: `Sem capa ${Date.now()}` }, token)).json;
+    assert.equal(semCapa.imagem_url, null);
+  });
+
+  it('recusa o que não é URL https, com 400', async () => {
+    const invalidas = [
+      'http://exemplo.com/a.jpg',
+      'javascript:alert(1)',
+      'data:image/png;base64,AAAA',
+      'https://usuario:senha@exemplo.com/a.jpg',
+      'não é url',
+      42,
+      { url: CAPA },
+    ];
+    for (const imagem_url of invalidas) {
+      const criar = await amb.req('POST', '/jogo/registrar', { nome: `Inválida ${Date.now()}`, imagem_url }, token);
+      assert.equal(criar.status, 400, String(imagem_url));
+      assert.deepEqual(criar.json, ERRO);
+      const editar = await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url }, token);
+      assert.equal(editar.status, 400, String(imagem_url));
+    }
+    const obtido = (await amb.req('GET', `/jogo/listar/${jogo.id}`, undefined, token)).json;
+    assert.equal(obtido.imagem_url, CAPA);
+  });
+
+  it('recusa mais de 500 caracteres; aceita exatamente 500', async () => {
+    const base = 'https://exemplo.com/';
+    const com500 = base + 'a'.repeat(500 - base.length);
+    const longa = await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url: `${com500}a` }, token);
+    assert.equal(longa.status, 400);
+    assert.deepEqual(longa.json, { erro: 'imagem_url deve ter no máximo 500 caracteres.' });
+    const exata = await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url: com500 }, token);
+    assert.equal(exata.status, 200);
+    assert.equal(exata.json.imagem_url, com500);
+  });
+
+  it('PUT sem o campo mantém a capa; null e "" limpam', async () => {
+    await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url: CAPA }, token);
+    const mantida = await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { descricao: 'x' }, token);
+    assert.equal(mantida.json.imagem_url, CAPA);
+    const limpa = await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url: null }, token);
+    assert.equal(limpa.status, 200);
+    assert.equal(limpa.json.imagem_url, null);
+    await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url: CAPA }, token);
+    const vazia = await amb.req('PUT', `/jogo/atualizar/${jogo.id}`, { imagem_url: '' }, token);
+    assert.equal(vazia.json.imagem_url, null);
+  });
+});
+
 describe('nível do jogo: respostas no envelope padrão', () => {
   let jogo;
   let nivel;

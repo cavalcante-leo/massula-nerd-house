@@ -16,6 +16,29 @@ const validarConfigCampos = (config) => {
   return null;
 };
 
+const IMAGEM_URL_MAX = 500;
+
+// Capa do jogo: URL externa, só https (bloqueia javascript:/data: e conteúdo misto).
+// null ou "" limpa a capa. Retorna { valor } ou { erro }.
+const validarImagemUrl = (valor) => {
+  if (valor === null || valor === '') return { valor: null };
+  if (typeof valor !== 'string') return { erro: 'imagem_url deve ser uma URL https ou null.' };
+  const texto = valor.trim();
+  if (texto.length > IMAGEM_URL_MAX) {
+    return { erro: `imagem_url deve ter no máximo ${IMAGEM_URL_MAX} caracteres.` };
+  }
+  let url;
+  try {
+    url = new URL(texto);
+  } catch {
+    return { erro: 'imagem_url deve ser uma URL https ou null.' };
+  }
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
+    return { erro: 'imagem_url deve ser uma URL https ou null.' };
+  }
+  return { valor: texto };
+};
+
 // Formato único do jogo em todas as respostas: as colunas + total de partidas registradas.
 const responderJogo = async (res, status, jogo) => {
   const totalPartidas = await Partida.count({ where: { id_jogo: jogo.id } });
@@ -25,7 +48,7 @@ const responderJogo = async (res, status, jogo) => {
 // CREATE
 exports.registrar = async (req, res) => {
   try {
-    const { nome, descricao, config_campos } = req.body;
+    const { nome, descricao, config_campos, imagem_url } = req.body;
     const criado_por = req.usuario.id;
 
     if (!nome || !nome.trim()) {
@@ -37,9 +60,13 @@ exports.registrar = async (req, res) => {
       if (erroConfig) return res.status(400).json({ erro: erroConfig });
     }
 
+    const imagem = imagem_url !== undefined ? validarImagemUrl(imagem_url) : { valor: null };
+    if (imagem.erro) return res.status(400).json({ erro: imagem.erro });
+
     const jogo = await Jogo.create({
       nome,
       descricao,
+      imagem_url: imagem.valor,
       config_campos: config_campos !== undefined ? config_campos : [],
       ativo: true,
       criado_por,
@@ -98,7 +125,7 @@ exports.obterPorID = async (req, res) => {
 // UPDATE
 exports.atualizar = async (req, res) => {
   try {
-    const { nome, descricao, config_campos } = req.body;
+    const { nome, descricao, config_campos, imagem_url } = req.body;
     const { id } = req.params;
     const atualizado_por = req.usuario.id;
     const jogo = await jogoServices.encontrarJogo(id);
@@ -112,9 +139,13 @@ exports.atualizar = async (req, res) => {
       if (erroConfig) return res.status(400).json({ erro: erroConfig });
     }
 
+    const imagem = imagem_url !== undefined ? validarImagemUrl(imagem_url) : null;
+    if (imagem?.erro) return res.status(400).json({ erro: imagem.erro });
+
     if (nome !== undefined) jogo.nome = nome;
     if (descricao !== undefined) jogo.descricao = descricao;
     if (config_campos !== undefined) jogo.config_campos = config_campos;
+    if (imagem) jogo.imagem_url = imagem.valor;
 
     jogo.atualizado_por = atualizado_por;
     await jogo.save();

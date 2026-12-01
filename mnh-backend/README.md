@@ -88,6 +88,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 - **Dashboard** (`GET /dashboard`): `{ jogadores_ativos, jogos_ativos, partidas, presencas, ultimas_partidas }`. Os dois primeiros são o cadastro de agora, sem período. `partidas` e `presencas` contam só as ativas no período; `ultimas_partidas` são as 5 mais recentes dele, no formato padrão da partida. `inicio` e `fim` aceitam só **dias** (`dd/mm/aaaa` ou `AAAA-MM-DD`), no fuso de Brasília e com o dia final inteiro; inválidos ou `inicio` depois de `fim` → 400. Sem período, conta desde sempre.
 - **Desativar usuário:** só o superadmin, nunca a si mesmo, e só pelas rotas `/desativar` e `/reativar`; o `PUT /atualizar` recusa `ativo` (400).
 - **Soft delete:** `ativo` em jogador/jogo/usuário/nível/presença; partida usa hard delete.
+- **Capa do jogo (`imagem_url`):** opcional no `POST /jogo/registrar` e no `PUT /jogo/atualizar/:id`. Aceita só URL `https://` sem usuário/senha, até 500 caracteres (espaços nas pontas são removidos); `null` ou `""` limpa. Outro valor → 400. O backend nunca busca a imagem; se ela faltar ou não carregar, o frontend mostra a capa ilustrativa.
 - **`config_campos`:** validado como `[{ nome, tipo: "texto" | "numero" }]`.
 
 ## Convenção de respostas
