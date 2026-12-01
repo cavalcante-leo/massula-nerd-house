@@ -1,350 +1,308 @@
-# Massula Nerd House — Especificação de UI ("Pen & Paper Neo Brutalista")
+# Massula Nerd House: design do frontend Angular
 
-> Este documento é a **fonte única de verdade** para a geração da interface web do sistema de gestão do **Massula Nerd House** (bar de jogos de tabuleiro). Ele consolida a especificação de API/telas com o protótipo visual **design-2**: minimalista **neo brutalista** de "papel e caneta" — fundo papel com grade sutil de caderno, tinta preta em bordas grossas, cantos retos, sombra dura de offset e um único acento verde. Cada tela abaixo mapeia 1:1 para endpoints existentes (ou planejados) do backend.
-
-> **Situação atual:** o visual deste documento é o do frontend React (`mnh-frontend`), que está **congelado** e será substituído por um frontend Angular com visual novo. As telas e os fluxos continuam valendo como referência. Os **contratos de API** (corpos, respostas, erros) seguem o `mnh-backend/README.md`, que prevalece em caso de divergência.
+> **Fonte única de verdade** para o frontend Angular que substitui o `mnh-frontend` (React, congelado). O visual vem da opção **L** dos mockups (`mockups/l/`, fora do Git): a mesa de jogo do clube (vinho, ouro, Josefin Sans, dado de patente) sobre folhas de algodão com sombra macia. Este arquivo precisa se sustentar sozinho, porque os mockups não são versionados.
+>
+> **Contratos de API** (corpos, respostas, erros) seguem o `mnh-backend/README.md`, que prevalece em caso de divergência. Este documento diz **o que cada tela mostra e como**, não o formato exato dos dados.
 
 ## 1. Visão geral
 
 | Item | Valor |
 |---|---|
-| Produto | Massula Nerd House — painel de gestão |
-| Usuários | `superadmin` e `admin` |
-| Stack (backend) | Node.js + Express + Sequelize + PostgreSQL |
-| Estilo | **Pen & Paper Neo Brutalista** — papel, tinta, sombra dura e acento verde; minimalista e direto |
-| Idioma (UI) | Português (pt-BR) |
-| Escopo | Todas as telas da API (auth, jogadores, jogos, partidas, presenças, níveis, usuários, dashboard) |
+| Produto | Massula Nerd House: painel de gestão do bar de jogos de tabuleiro |
+| Usuários | `superadmin` e `admin`, no balcão, durante a noite de jogos |
+| Uso principal | marcar presença de quem chegou, registrar partidas, consultar jogadores e ranking |
+| Stack | Angular (standalone components) + CSS próprio com tokens; sem biblioteca de componentes visual |
+| Estilo | **Mesa do clube**: fundo bege de feltro, cartões de algodão, barra lateral vinho, ação principal em ouro |
+| Idioma | pt-BR em toda a interface |
 
-## 2. Sistema de Design
+## 2. Sistema de design
 
-### 2.1 Regras de estilo (obrigatórias)
+### 2.1 Princípios
 
-- **Atmosfera "papel e caneta":** a interface parece uma prancheta/ficha de jogo — fundo papel claro com grade de caderno sutil, texto em tinta preta, elementos desenhados com bordas grossas e sombra dura. Nada de gradientes, transparências ou brilhos.
-- **Bordas:** `2px` (cards/inputs) ou `3px` (estrutura/hero) na cor `--line` (tinta). Sem bordas claras sobrepostas.
-- **Cantos:** sempre retos (`0px`). Sem arredondamento em cards, botões, inputs ou avatares.
-- **Sombras:** duras de offset (`4px 4px 0 tinta`), sem blur. No hover, o elemento sobe `-2px` e a sombra acompanha; no clique, o elemento "afunda" e a sombra encolhe. Botões primários usam sombra na cor do verde escuro.
-- **Cores:** paleta enxuta — papel, tinta e um único acento verde (`--accent`). Destaques secundários em amarelo marcador (`--highlight`) e perigo em vermelho. Sem cores saturadas em blocos grandes (KPIs usam card papel + acento lateral).
-- **Tipografia:** títulos em **Archivo** (peso 700–800); corpo em **Inter**; numerais, rótulos, eyebrows e badges em **JetBrains Mono** (caixa alta). Sem caixa alta forçada no corpo — apenas *eyebrows*, rótulos pequenos e badges.
-- **Botões:** primário = verde com sombra verde escura; secundário = amarelo marcador; perigo = vermelho; fantasma = papel com contorno tinta. Cantos retos.
-- **Microinterações:** hover com leve elevação; clique com "afundar"; foco visível (`outline` verde). Cards de jogo sobem no hover, sem rotação.
-- **Estados vazios e de carregamento:** sempre desenhados — borda tracejada tinta + frase convite. Skeleton em listras de papel.
-- **Nomes/código:** todo texto da UI em pt-BR; nomes de classes/JS em inglês.
+1. **Uma mesa, cartões soltos.** O fundo é a mesa (bege com textura leve de feltro). Cada bloco é um cartão de algodão com canto de 16px, filete claro na borda superior e sombra macia projetada para baixo e para a direita. Nunca cartão dentro de cartão.
+2. **Vinho é o clube, ouro é a ação.** Vinho marca identidade e estado resolvido (barra lateral, cartão "Na casa hoje", "Veio hoje", "Venceu", dia escolhido). Ouro marca a ação principal e a página atual. Não há terceira cor de destaque.
+3. **Os números são o assunto.** KPIs, presenças e posições em Josefin Sans grande; números tabulares em Geist Mono nas tabelas.
+4. **Rótulos em frase, não em caixa alta.** Rótulos, cabeçalhos de tabela, abas e etiquetas usam a fonte do texto, um passo menor, sem caixa alta e sem espaçamento extra.
+5. **Sem decoração que não informe.** Sem gradientes coloridos, sem emoji como ícone, sem pontinho de status, sem setas coladas em links, sem "A · B · C".
+6. **Todo estado é desenhado.** Cheio, vazio, carregando e erro existem em toda lista.
 
-### 2.2 Paleta de cores (tokens)
+### 2.2 Tokens
+
+Ficam em `src/styles/tokens.css`, carregado uma vez no `styles` do `angular.json`. Nenhuma cor ou fonte literal fora deste bloco.
 
 ```css
 :root {
-  /* Base — papel e tinta */
-  --bg:          #F3F0E7;  /* fundo da página (papel) */
-  --surface:     #FFFFFF;  /* cards e painéis (papel branco) */
-  --surface-2:   #ECE8DB;  /* zebra / trilho / hover */
-  --ink:         #16130F;  /* texto principal e bordas (tinta) */
-  --ink-soft:    #5A5448;  /* texto secundário */
-  --line:        #16130F;  /* borda forte */
-  --line-soft:   #D4CDB8;  /* divisórias suaves */
+  color-scheme: light;
 
-  /* Acentos */
-  --accent:      #35624A;  /* ação primária — verde */
-  --accent-ink:  #274A38;  /* verde escuro (sombra do primário) */
-  --accent-soft: #DFE9E0;  /* verde claro (pills de sucesso) */
-  --danger:      #C1443C;  /* perigo — vermelho */
-  --highlight:   #F5E06B;  /* destaque secundário — amarelo marcador */
+  /* Mesa e papel */
+  --color-desk:        oklch(93.5% 0.02 85);   /* fundo da página (mesa) */
+  --color-cotton:      oklch(98.8% 0.0045 80); /* cartões */
+  --color-paper:       oklch(97% 0.006 55);
+  --color-paper-2:     oklch(94.5% 0.007 55);  /* hover, faixa, célula de aviso */
+  --color-paper-3:     oklch(91.5% 0.009 55);
+  --color-rule:        oklch(87% 0.009 55);    /* divisória de tabela */
+  --color-rule-2:      oklch(81% 0.011 55);    /* contorno, dia desabilitado */
+
+  /* Tinta */
+  --color-ink:         oklch(21% 0.012 38);
+  --color-ink-2:       oklch(29% 0.013 40);
+  --color-muted:       oklch(47% 0.013 45);
+
+  /* Clube */
+  --color-vinho:       oklch(38% 0.12 20);     /* estado resolvido, cartão Na casa hoje */
+  --color-vinho-fundo: oklch(28% 0.08 18);     /* barra lateral, menu do celular */
+  --color-vinho-claro: oklch(91% 0.03 20);     /* avatar */
+  --color-rail-ink:    oklch(85% 0.03 50);     /* texto sobre vinho */
+  --color-ouro-forte:  oklch(73% 0.12 84);     /* botão principal, página atual */
+  --color-ouro-claro:  oklch(88% 0.09 88);     /* rótulo e foco sobre vinho, avatar */
+  --color-ouro-tinta:  oklch(28% 0.06 30);     /* texto sobre ouro, ícones dos KPIs */
+  --color-louro:       oklch(42% 0.06 150);    /* variação positiva */
+  --color-louro-claro: oklch(93% 0.025 150);   /* avatar */
+  --color-error:       oklch(52% 0.19 27);     /* variação negativa, erro */
+  --color-focus:       oklch(46% 0.16 22);
+
+  /* Capas do catálogo de jogos: cor e padrão fixos pelo nome do jogo */
+  --capa-1: var(--color-vinho); --capa-2: var(--color-louro); --capa-3: oklch(66% 0.11 80);
+  --capa-4: oklch(22% 0.011 40); --capa-5: oklch(44% 0.05 240); --capa-6: oklch(52% 0.1 45);
 
   /* Tipografia */
-  --font-display: 'Archivo', sans-serif;    /* títulos */
-  --font-body:    'Inter', sans-serif;      /* corpo, labels, botões */
-  --font-mono:    'JetBrains Mono', monospace; /* numerais, eyebrows, badges */
+  --font-display: "Josefin Sans", ui-sans-serif, system-ui, sans-serif;  /* títulos e números grandes, 700 */
+  --font-body:    "General Sans", ui-sans-serif, system-ui, sans-serif;  /* texto, rótulos, botões: 400/500/600 */
+  --font-mono:    "Geist Mono", ui-monospace, monospace;                 /* números em tabela */
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem;
+  --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-figure: 2.488rem; --text-figure-l: 3.583rem;
 
-  /* Layout */
-  --sidebar-w: 232px;
-  --radius:     0px;
-  --shadow:     4px 4px 0 var(--ink);
-  --shadow-sm:  3px 3px 0 var(--ink);
-  --shadow-lg:  6px 6px 0 var(--ink);
-  --shadow-accent: 4px 4px 0 var(--accent-ink);
+  /* Espaço */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
+  --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
 
-  /* Espaçamento */
-  --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
-  --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  /* Forma */
+  --radius-card: 16px; --radius-stock: 12px; --radius-input: 10px; --radius-pill: 999px;
+  --control: 40px; --control-touch: 44px;
+  --largura: 1240px;          /* largura máxima do conteúdo */
+  --rail: 200px;              /* barra lateral */
+
+  /* Matéria: luz, sombra e fundo, em componentes L C H para compor com alfa */
+  --shade: 32% 0.03 50; --lit: 100% 0.005 80; --deep: 7% 0.01 40;
+  --edge-stock: inset 0 1px 0 oklch(var(--lit) / 0.9), inset 0 -1px 0 oklch(var(--shade) / 0.07),
+                0 0 0 0.5px oklch(var(--shade) / 0.22), 0 1px 0 oklch(var(--shade) / 0.12);
+  --cast-stock: 6px 5px 10px -6px oklch(var(--shade) / 0.3);
+  --cast-stock-lift: 12px 10px 18px -8px oklch(var(--shade) / 0.3);
+  --cast-deep: 8px 8px 16px -8px oklch(var(--deep) / 0.45);  /* cartões vinho e barra */
+  --press-groove: inset 1px 1.5px 2px oklch(var(--shade) / 0.16), inset -1px -1px 0 oklch(var(--lit) / 0.9),
+                  0 0 0 0.5px oklch(var(--shade) / 0.2);
+
+  /* Movimento */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms; --dur-short: 220ms;
+
+  /* Camadas */
+  --z-dropdown: 100; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500;
 }
 ```
 
-### 2.3 Biblioteca de componentes (construir uma vez, reutilizar)
+**Fontes:** General Sans pela Fontshare (`general-sans@400,500,600`), Josefin Sans 600/700 e Geist Mono 400/500 pelo Google Fonts, todas com `display=swap`. Antes de publicar, avaliar servir as três localmente (ver 8).
 
-- **Botão** — `.btn` (base) + `.btn-primary` (verde) / `.btn-secondary` (amarelo marcador) / `.btn-danger` (vermelho) / `.btn-ghost` (contorno) / `.btn-sm`. Cantos retos, borda tinta, sombra dura; hover sobe, active afunda.
-- **Input / Select / Textarea** — fundo `--surface`, borda `2px --ink`, raio `0px`; rótulo pequeno mono em caixa alta; foco com sombra verde de offset.
-- **Card** — `.card`: fundo `--surface`, borda `2px --ink`, raio `0px`, sombra dura. Variantes: `hero` (borda `3px`, sombra maior), `sticker` (sobe no hover) para jogos.
-- **Tabela** — cabeçalho mono uppercase com borda inferior `2px --ink`; células com borda inferior `1px --line-soft`; hover em `--surface-2`. Ações agrupadas em menu kebab.
-- **Menu Kebab** — `.menu` com botão `⋯`; dropdown com itens (`Ver`/`Editar`/`Desativar`…). Máximo 1 ação primária visível por linha.
-- **Badge / Pill** — retangular, contorno tinta, mono uppercase. **Patente (1–6)**: pill `P1..P6` com escala do papel ao vermelho.
-- **Avatar** — quadrado com iniciais, preenchido por cor da paleta fixa (verde, amarelo, vermelho, tinta...) — cor segue a posição na lista, não aleatória.
-- **Sidebar** — fundo `--ink` escuro, itens em papel, item ativo em verde com borda esquerda amarela `4px`; rodapé com usuário + Sair. Marca: apenas wordmark ("Massula / NERD HOUSE"), **sem ícone "M"**.
-- **Tabs** — abas separadas; ativa preenchida em verde (texto papel).
-- **Telas de formulário** — criação/edição em páginas dedicadas (`/novo`, `/:id/editar`), nunca em modal. Confirmações (excluir/desativar) usam modal.
-- **Toast** — card reto com borda tinta e sombra dura, some após ~3s.
-- **Pódio** — blocos retos com borda e sombra dura; `1º` no centro (amarelo marcador), `2º`/`3º` nas laterais (papel).
-- **Construtor de campos dinâmicos** — linhas `{nome + tipo texto|numero|booleano + remover}`; preview do JSON em bloco mono escuro.
-- **Vazio / Carregamento** — bloco com borda tracejada tinta e frase convite; skeleton em listras de papel.
+**Texturas:** `cotton.svg` (fibra do cartão) e `felt.svg` (feltro da mesa) são SVGs de `feTurbulence` em `src/assets/`. O fundo da página é `--color-desk` + um clarão de algodão no canto superior esquerdo + `felt.svg`, com `background-attachment: fixed`.
 
-## 3. Navegação e arquitetura da informação
+### 2.3 Base global
 
-- **Sidebar** fixa à esquerda: Painel, Jogadores, Jogos, Partidas, Presenças, Usuários (somente `superadmin`). Rodapé: cartão do usuário logado + **Sair**.
-- `admin` vê tudo exceto **Usuários** e as ações de mutação de Jogos (criar/editar/desativar/reativar).
-- `superadmin` gerencia jogos e usuários.
-- **Topbar** mostra saudação/título da página, subtítulo descritivo e o perfil do usuário (avatar + nome + papel) à direita. Cabeçalho de página com data atual em `dd/mm`.
+- `html, body { overflow-x: clip; }`; corpo com `line-height: 1.5`, fonte `--font-body` 16px.
+- `h1` em Josefin 700, `--text-3xl`; `h2` em Josefin 700, `--text-lg`.
+- Links sublinhados com `text-underline-offset: 0.2em` e sublinhado em `--color-rule-2`.
+- `:focus-visible` em todo elemento interativo, aparecendo na hora: contorno 2px `--color-focus`; sobre vinho, `--color-ouro-claro`.
+- Animações só em `transform`, `opacity`, `background-color`, `color` e `box-shadow`; nunca `transition: all`. Com `prefers-reduced-motion: reduce`, tudo termina de uma vez.
+
+### 2.4 Componentes
+
+Construir uma vez, em `src/app/ui/`, e compor as telas com eles.
+
+**Botões** (`.btn`, altura `--control`, 44px no toque; canto `--radius-input`; General Sans 500 `--text-sm`; `white-space: nowrap`)
+- **Padrão:** fundo algodão, `--edge-stock` + `--cast-stock`. Hover sobe 1px com `--cast-stock-lift`; ativo desce 1px.
+- **Principal (`.btn-cheio`):** fundo `--color-ouro-forte`, texto `--color-ouro-tinta` 600, **sem sombra no texto**, sombra `--cast-stock`. Um por área. "Marcar presença" e "Nova partida" no cartão Na casa hoje usam os dois este estilo.
+- **Resolvido (`.btn.prensado`):** fundo `--color-vinho`, texto algodão. É o estado ligado de "Veio hoje" (jogadores) e "Venceu" (nova partida); a classe acompanha o `aria-pressed`.
+- **Desabilitado:** fundo `--color-paper-2`, texto `--color-muted`, `--press-groove`, sem hover.
+
+**Segmento** (`.seg`): grupo de botões com `aria-pressed`, o escolhido em sulco (`--press-groove`). Uso restrito: hoje só onde a escolha é exclusiva e curta. Período (semana/mês/ano) e Ativos/Todos **foram retirados**; não reintroduzir.
+
+**Campo** (`.input`): altura `--control`, fundo algodão, canto `--radius-input`, `--press-groove`; rótulo acima, em frase, `--text-sm` 600 `--color-ink-2`. Busca com ícone de lupa à esquerda.
+
+**Cartão** (`.cartao`): fundo algodão + `cotton.svg`, canto `--radius-card`, `--edge-stock` + `--cast-stock`, `overflow: hidden`. Título `h2` à esquerda e link de ação à direita ("Ranking", "Ver todas", "Jogos").
+
+**Avatar**: círculo de 36px com iniciais em General Sans 600. Três fundos que seguem a posição na lista (`data-c` 0, 1, 2): louro-claro/louro, ouro-claro/ouro-tinta, vinho-claro/vinho. Inativo: cinza e 60% de opacidade.
+
+**Patente (dado)**: a patente 1 a 6 é a **face de um dado** de 28px (grade 3×3 de pontos, só os da face acesos), fundo algodão, contorno 1.5px `--color-ink-2`, canto 24% do lado. `role="img"` + `aria-label="Patente N"`; sem script, aparece o número. É a assinatura visual do produto: não trocar por pill "P1..P6".
+
+**Tabela** (`.lista`): dentro de cartão; cabeçalho em frase `--text-sm` `--color-muted`; linhas com divisória `--color-rule`; números alinhados à direita em Geist Mono; hover `--color-paper-2`. Uma ação visível por linha, à direita.
+
+**Barra lateral** (`nav.rail`, acima de 60rem): flutuante, fixa a 16px da borda esquerda, do topo e do fundo; 200px de largura; fundo `--color-vinho-fundo`, canto `--radius-card`, sombra `--cast-deep`. Cada item é ícone de 22px + nome à direita, altura 44px. Página atual: pílula `--color-ouro-forte` com texto `--color-ouro-tinta`. "Sair" no pé. **Sempre aberta, sem versão só com ícones, sem seta de seleção e sem botão de expandir.** O conteúdo começa depois dela (`body { padding-left: calc(var(--rail) + 32px) }`) e se centraliza em `--largura`.
+
+**Topo e menu do celular** (até 60rem): faixa de 56px com o nome "Massula Nerd House" em Josefin vinho e o botão "Menu". O menu é um `<details>` que abre um painel vinho com **blocos** 4 por linha: ícone de 24px sobre o nome, 76px de altura, canto `--radius-stock`; o atual em ouro; "Sair" ocupa a linha inteira no fim. Esc fecha e devolve o foco ao botão.
+
+**Indicador (KPI)**: cartão com rótulo + ícone de 18px em `--color-ouro-tinta`, número em Josefin 700 `--text-figure`, linha de variação em 600 `--text-sm`: louro se positiva, `--color-error` se negativa, `--color-muted` se neutra. Pode levar um mini gráfico de barras dos dias do mês (48px de altura, barras cinza, hoje em vinho, `role="img"` com `aria-label` que diz o pico).
+
+**Cartão Na casa hoje**: cartão vinho com sombra `--cast-deep` e, no canto inferior direito, o **leão da logo com a juba**, recortado no disco vinho da logo, 440px (300px no celular), 14% de opacidade, `mix-blend-mode: luminosity`, atrás do conteúdo. Conteúdo: rótulo em `--color-ouro-claro`, número em Josefin `--text-figure-l` algodão, "jogadores marcaram presença", pilha de avatares (até 5 + "+N", sobreposição de 4px, anel vinho de 2px), link "Ver lista" e, no pé, os dois botões em ouro.
+
+**Etapas** (nova partida): faixa de 3 células em cartão, cada uma com nome ("1. Jogo") e resumo do escolhido ("Catan"); a atual em tinta escura com texto claro. Cabe em uma linha no desktop; empilha no celular.
+
+**Calendário** (`.calendario`): cartão de algodão de 296px; cabeçalho "Novembro de 2026" em Josefin com botões de mês anterior e próximo (ícones de chevron, 36px, redondos); letras dos dias D S T Q Q S S; dias como botões redondos de 36px com `aria-pressed` e `aria-label` completo ("21 de novembro"). Escolhido: fundo vinho; hoje: anel de 1.5px ouro; futuro e dias fechados: desabilitados em `--color-rule-2`, com uma nota curta embaixo. "Próximo mês" desabilita no mês corrente. Horário ao lado, campo de 112px. Substitui de vez o "Hoje / Ontem / Outra data".
+
+**Capa de jogo** (catálogo): botão-cartão com capa colorida (`--capa-1..6` e um de 5 padrões, ambos derivados de um hash do nome, até existir `jogo.imagem_url`), iniciais grandes em Josefin, pílula "N no mês" e, abaixo, nome e número de níveis. Colunas de no mínimo 176px; 2 por linha no celular.
+
+**Estados**: vazio = frase que diz o que fazer + botão ("Nenhum jogador com esses filtros." + "Limpar filtros"); carregando = linhas-esqueleto na forma da tabela, com o rodapé "Carregando jogadores"; erro = frase do que falhou + "Tentar de novo", rodapé "Lista indisponível". Nunca "Ops!" nem pedido de desculpas.
+
+**Confirmação**: modal só para confirmar ação destrutiva (desativar, excluir partida, tirar da partida). Criação e edição são telas.
+
+**Toast**: cartão de algodão no canto inferior direito, some em ~3s, com o verbo da ação no passado ("Presença marcada").
+
+### 2.5 Responsivo
+
+| Faixa | Casca | Início |
+|---|---|---|
+| > 75rem | barra lateral | Na casa hoje ocupa 6 de 12 colunas e 2 linhas; KPIs 2×2 ao lado |
+| 60 a 75rem | barra lateral | Na casa hoje em largura total; KPIs 2 por linha |
+| ≤ 60rem | topo + menu em blocos | idem, padding menor |
+| ≤ 40rem | topo + menu em blocos | botões do Na casa hoje dividem a largura; tabelas viram linhas empilhadas com rótulo por célula |
+
+Conteúdo limitado a `--largura`, centralizado; em 1920 crescem as margens, não as grades.
+
+## 3. Estrutura Angular
+
+- `src/styles/tokens.css`, `base.css` e `components.css` globais; estilos de tela no próprio componente.
+- `ui/`: `Botao`, `Cartao`, `Indicador`, `Patente`, `Avatar`, `PilhaAvatares`, `Tabela` (com slots de vazio, carregando e erro), `Calendario`, `CapaJogo`, `Etapas`, `MiniBarras`, `Toast`, `Confirmacao`.
+- `casca/`: `BarraLateral` e `MenuCelular`, ambos a partir de uma lista única de itens com ícone, rota e papel mínimo.
+- Filtros de lista ficam na URL (`?q=`, `?patente=3,4`), para recarregar e compartilhar.
+- Ícones: SVG inline de 24×24, traço 1.8, `currentColor`, `aria-hidden`.
+- **Idioma:** tudo em português, como no backend: interface, nomes de componentes, classes CSS, variáveis, serviços e comentários (`BarraLateral`, `.btn-cheio`, `presencaHoje`). Ficam em inglês só os nomes impostos pelo Angular e pelas bibliotecas (`ngOnInit`, `inject`, `HttpClient`) e os sufixos de arquivo da convenção (`.component.ts`, `.service.ts`).
+
+## 4. Navegação
+
+Itens da barra e do menu, nesta ordem: **Início, Presença, Jogadores, Partidas, Ranking, Jogos, Níveis, Usuários** (só `superadmin`) e **Sair**.
+
+- `admin` vê tudo, exceto Usuários; em Jogos e Níveis não vê as ações de criar, editar, desativar e reativar.
+- `superadmin` gerencia jogos, níveis do catálogo e usuários.
+- O título de cada página é o `h1` da própria tela (no Início, a data: "Sábado, 21 de novembro"), sem subtítulo.
 
 ```
 Login
-└── (autenticado) Estrutura do app
-    ├── Dashboard
-    ├── Jogadores
-    │   ├── Lista
-    │   ├── Cadastro/Edição (tela: /jogadores/novo, /jogadores/:id/editar)
-    │   └── Detalhe (perfil + abas: Estatísticas · Níveis · Histórico)
-    ├── Jogos
-    │   ├── Lista (grade de cards-capa)
-    │   ├── Cadastro/Edição (tela: /jogos/novo, /jogos/:id/editar)
-    │   ├── Níveis (tela: /jogos/:id/niveis/novo, /jogos/:id/niveis/:nivelId/editar)
-    │   └── Detalhe (melhores jogadores + níveis)
-    ├── Partidas
-    │   ├── Lista (filtros persistentes, agrupamento por data)
-    │   ├── Nova/Edição (tela: /partidas/nova, /partidas/:id/editar)
-    │   ├── Participantes (tela: /partidas/:id/jogadores/novo, /partidas/:id/jogadores/:jogadorId/editar)
-    │   └── Detalhe (pódio + participantes + colunas dinâmicas)
-    ├── Presenças (período + registro em /presencas/nova)
-    ├── Usuários (superadmin)
-    │   ├── Lista
-    │   └── Cadastro (tela)
-    └── Meu Perfil
+└── (autenticado)
+    ├── Início
+    ├── Presença (período + registrar em /presencas/nova)
+    ├── Jogadores: lista · /jogadores/novo · /jogadores/:id/editar · /jogadores/:id (perfil + abas)
+    ├── Partidas: lista · /partidas/nova (3 etapas) · /partidas/:id/editar · /partidas/:id
+    ├── Ranking
+    ├── Jogos: catálogo · /jogos/novo · /jogos/:id/editar · /jogos/:id
+    ├── Níveis: catálogo por jogo (superadmin edita)
+    ├── Usuários (superadmin): lista · /usuarios/novo
+    └── Meu perfil
 ```
 
-## 4. Telas
+## 5. Telas
 
-Cada tela lista propósito, endpoints, permissão, layout e elementos principais. Colunas de tabelas e formulários de estatística de partida são **sempre dinâmicos** a partir de `config_campos` do jogo.
+Colunas e campos de estatística de partida são **sempre dinâmicos**, a partir de `config_campos` do jogo.
 
----
+### 5.1 Login
+- **Endpoint:** `POST /api/auth/login` → `{ accessToken, usuario }`. Público.
+- Cartão de algodão centralizado sobre a mesa, com a logo acima, campos Usuário e Senha e o botão principal "Entrar". Erro em frase, abaixo do botão; 429 diz para esperar e tentar de novo.
 
-### 4.1 Login
+### 5.2 Início
+- **Endpoints:** `GET /api/dashboard?inicio&fim` (KPIs e últimas partidas); `GET /api/presenca/listar` do dia (Na casa hoje) e do mês (gráfico); `GET /api/ranking` (Mais vitórias).
+- Cabeçalho: só o `h1` com a data. Sem seletor de período e sem subtítulo.
+- Linha 1: cartão **Na casa hoje** (2.4) + quatro **indicadores** na ordem Jogadores ativos, Partidas, Presenças, Jogos ativos. Partidas e Presenças levam o mini gráfico do mês. A variação compara com o mês anterior ("+12 que outubro", "−3% que outubro") ou diz o novo ("+9 no mês", "2 novos na estante").
+- Linha 2: **Presenças por dia** (barras do mês, eixo 0/15/30/45, hoje em vinho com rótulo "23 hoje") e **Mais vitórias** (top 7: posição, nome, vitórias; link "Ranking").
+- Linha 3: **Últimas partidas** (hora, jogo, nível e mesa, vencedor; link "Ver todas") e **Mais jogados** (barras horizontais com o total; link "Jogos").
 
-- **Endpoints:** `POST /api/auth/login` → `{ nome, senha }` → `{ accessToken, usuario: { id, nome, nome_usuario, tipo } }`
-- **Permissão:** público.
-- **Layout:** card centralizado "ficha de jogo": fundo `--bg`, título grande Archivo "Massula Nerd House" (wordmark, sem ícone "M"), subtítulo, form card `--surface` com borda tinta e sombra dura.
-- **Elementos:** input texto (nome), input senha, botão primário "ENTRAR" (feltro), banner de erro vermelho-dado.
-- **Comportamento:** guarda `accessToken` + `usuario`; roteia para o Dashboard no sucesso; mostra mensagem de rate-limit em 429.
+### 5.3 Jogadores: lista
+- **Endpoints:** `GET /api/jogador/listar`; `POST /api/presenca/registrar/:id_jogador`; `DELETE /api/presenca/remover/:id`; `PUT /api/jogador/reativar/:id`.
+- Cabeçalho com `h1` "Jogadores" e o principal "Novo jogador".
+- Ferramentas: busca por nome ou apelido e filtro de patente com botões 1 a 6 (nenhum marcado = todas). **Sem filtro Ativos/Todos.**
+- A lista mostra ativos e inativos; inativos ficam em cinza ("Inativo desde agosto") com a ação "Reativar".
+- Colunas: Nome (avatar, nome, @instagram), Patente (dado), Última presença, Presenças, ação. A ação é "Marcar"; marcada, vira "Veio hoje" no estilo resolvido, e clicar de novo desfaz.
+- Rodapé: "Mostrando N de M ativos" (**a contagem é só de ativos**) e a ordem ("Ordem: mais presenças"). "Mostrar mais 20" pagina.
+- Estados: vazio, carregando e erro (2.4).
 
----
+### 5.4 Jogador: cadastro e edição
+- **Endpoints:** `POST /api/jogador/registrar`; `PUT /api/jogador/atualizar/:id`.
+- Tela própria. Nome (obrigatório), Instagram, Telefone. Desativar/reativar fica no perfil, não no formulário. Validação junto do campo.
 
-### 4.2 Dashboard
+### 5.5 Jogador: perfil
+- **Endpoints:** `GET /api/jogador/listar/:id`; `GET /api/jogador-nivel/jogador/:id_jogador`; `GET /api/presenca/listar?id_jogador=`.
+- Cartão de perfil (avatar grande, nome, contatos, dado da patente, presenças) com "Marcar presença", "Editar" e "Desativar". Abas: Estatísticas, Níveis (nível por jogo, editável), Histórico de presenças.
 
-- **Endpoints:** `GET /api/dashboard?inicio&fim` → `{ jogadores_ativos, jogos_ativos, partidas, presencas, ultimas_partidas }` (KPIs + 5 partidas recentes). Agregações (RF-006 — planejado): jogador da semana/mês/ano, jogo da semana/mês/ano, jogos mais jogados, presenças por patente.
-- **Permissão:** qualquer autenticado.
-- **Layout:** grade de KPIs (4) + cards hero + gráficos de barras.
-- **Elementos:**
-  - KPIs: Total de partidas (feltro), Presenças no mês (madeira), Total de jogadores (dado), Jogos ativos (marrom madeira `--wood-fill`) — cada um com badge de delta opcional.
-  - Card hero dourado (gradiente permitido): "Jogador em destaque" com avatar, nome, selo de patente e mini-estatísticas (vitórias/presenças/jogos).
-  - Card hero feltro: "Jogo em alta" com nome e nº de partidas.
-  - Barra horizontal "Jogos mais jogados" (top 5) e "Presenças por patente" (P1–P6) — trilho `--parchment-2`, preenchimento feltro.
-  - Lista de partidas recentes.
+### 5.6 Jogos: catálogo
+- **Endpoint:** `GET /api/jogo/listar`. Criar, editar e desativar só `superadmin`.
+- Grade de **capas** (2.4). Inativos em cinza, com "Reativar" para `superadmin`.
 
----
+### 5.7 Jogo: cadastro e edição (superadmin)
+- **Endpoints:** `POST /api/jogo/registrar`; `PUT /api/jogo/atualizar/:id`. `config_campos: [{ nome, tipo }]`, `tipo ∈ texto | numero | booleano`.
+- Tela própria. Nome, Descrição e a lista de campos (nome + tipo + remover; "Adicionar campo").
 
-### 4.3 Jogadores — Lista
+### 5.8 Jogo: detalhe
+- **Endpoints:** `GET /api/jogo/listar/:id`; `GET /api/jogador-nivel/jogo/:id_jogo`; `GET /api/nivel-jogo/jogo/:id_jogo`.
+- Capa grande, descrição, campos do jogo, total de partidas, níveis do catálogo e jogadores por nível.
 
-- **Endpoints:** `GET /api/jogador/listar` (opcional `?ativo=true|false`) → `[{ id, nome, instagram, telefone, ativo, total_presencas, patente, criado_por }]`
-- **Permissão:** qualquer autenticado.
-- **Layout:** toolbar (busca + chips Todos/Ativos/Inativos) + botão "NOVO JOGADOR" + tabela em card.
-- **Elementos:** colunas Nome (avatar + desde `criado_por`?), Instagram, Telefone, Presenças, Patente (pill P1–P6), Status (pill), Ações (Ver / Editar / Desativar ou Reativar).
+### 5.9 Partidas: lista
+- **Endpoint:** `GET /api/partida/listar` com `id_jogo`, `id_nivel_jogo`, `id_jogador`, `jogada_em_inicio`, `jogada_em_fim`.
+- Filtros na URL; tabela com hora/data, jogo, nível, jogadores, vencedor(es); ação "Ver". Excluir pede confirmação.
 
----
+### 5.10 Nova partida (3 etapas)
+- **Endpoint:** `POST /api/partida/registrar` → `{ id_jogo, nivel, jogada_em, participantes }`, numa transação só.
+- Faixa de **etapas** no topo; "Voltar" e o principal "Continuar" (na última, "Registrar partida") no pé, à direita.
+- **1. Jogo:** busca + catálogo de capas; escolher marca a capa e preenche o resumo da etapa.
+- **2. Nível e data:** níveis do jogo como botões ("Nível 2 / Clássico") e o **calendário** (2.4) com o horário. Resumo: "Nível 2, hoje às 21:40" ou "Nível 2, 18/11 às 21:40".
+- **3. Jogadores:** súmula com Jogador, Posição (−/+), campos de `config_campos` e "Venceu" (estilo resolvido; pode haver mais de um vencedor). Jogador sem nível no jogo ganha uma linha de aviso: "Sem nível neste jogo. Definir nível ou tire da partida."
+- O `jogada_em` sai em ISO 8601 com fuso, a partir do dia e hora escolhidos.
 
-### 4.4 Jogador — Cadastro / Edição
-
-- **Endpoints:** `POST /api/jogador/registrar`; `PUT /api/jogador/atualizar/:id`
-- **Permissão:** qualquer autenticado.
-- **Layout:** modal com cabeçalho em madeira escura.
-- **Elementos:** Nome (obrigatório), Instagram, Telefone; na edição, toggle de status. Botão Salvar (feltro); validação inline.
-
----
-
-### 4.5 Jogador — Detalhe
-
-- **Endpoints:** `GET /api/jogador/listar/:id`; `GET /api/jogador-nivel/jogador/:id_jogador`; `GET /api/presenca/listar?inicio&fim`; agregações (RF-004 — planejado).
-- **Permissão:** qualquer autenticado.
-- **Layout:** card de perfil hero no topo + abas.
-- **Elementos:**
-  - Perfil: avatar grande, nome, instagram/telefone, presenças totais, patente, status, ações (Registrar presença / Editar / Desativar).
-  - Aba "Estatísticas": jogos mais jogados (barras), partidas ganhas, total por jogo.
-  - Aba "Níveis": nível por jogo com stepper inline + salvar.
-  - Aba "Histórico": presenças do período + botão registrar presença.
-
----
-
-### 4.6 Jogos — Lista
-
-- **Endpoints:** `GET /api/jogo/listar` (opcional `?ativo=true|false`)
-- **Permissão:** listar = qualquer autenticado; criar/editar/desativar = **superadmin**.
-- **Layout:** toolbar + **grade de cards-capa** (sticker, rotação `-1deg`), como caixas na estante.
-- **Elementos:** capa colorida (uma cor de acento por jogo) com iniciais/nome, corpo com nome, nº de campos, status; ações Ver + (Editar/Reativar apenas superadmin).
-
----
-
-### 4.7 Jogo — Cadastro / Edição
-
-- **Endpoints:** `POST /api/jogo/registrar`; `PUT /api/jogo/atualizar/:id`. Body `config_campos: [{ nome, tipo }]`, `tipo ∈ texto | numero`.
-- **Permissão:** **superadmin**.
-- **Layout:** modal com construtor de campos dinâmicos.
-- **Elementos:** Nome, Descrição, linhas `{nome + tipo}` com botão remover, "+ Adicionar campo", preview do JSON resultante em bloco escuro monoespaçado, status na edição.
-
----
-
-### 4.8 Jogo — Detalhe
-
-- **Endpoints:** `GET /api/jogo/listar/:id`; `GET /api/jogador-nivel/jogo/:id_jogo`; agregações (RF-005 — planejado).
-- **Permissão:** qualquer autenticado.
-- **Layout:** card header hero + seções.
-- **Elementos:** nome em destaque, descrição, chips de `config_campos`, KPI total de partidas, status. Seção "Melhores jogadores" (mais partidas / mais vitórias). Seção "Níveis" (jogador × nível).
-
----
-
-### 4.9 Partidas — Lista
-
-- **Endpoints:** `GET /api/partida/listar` com filtros `id_jogo`, `id_nivel_jogo`, `id_jogador`, `jogada_em_inicio`, `jogada_em_fim`. Cada partida traz `jogo`, `nivelJogo`, `vencedores` e `total_jogadores`.
-- **Permissão:** qualquer autenticado.
-- **Layout:** toolbar com filtros (jogo, nível, período) + "NOVA PARTIDA" + tabela.
-- **Elementos:** colunas Jogo, Nível, Data (`dd/mm/aaaa`), Criado por, Ações (Ver / Editar / Excluir → modal de confirmação).
-
----
-
-### 4.10 Partida — Nova / Edição
-
-- **Endpoints:** `POST /api/partida/registrar` → `{ id_jogo, nivel, jogada_em, participantes? }`, com `participantes: [{ id_jogador, posicao_final?, estatisticas?, vencedor? }]` gravados na mesma transação (qualquer erro não grava nada); `PUT /api/partida/atualizar/:id`
-- **Permissão:** qualquer autenticado.
-- **Layout:** modal.
-- **Elementos:** Jogo (select, obrigatório), Nível (número `>= 1`), Data/hora (datetime) e, opcionalmente, os participantes com posição, vencedor e estatísticas, enviados no mesmo POST. Ao salvar, redireciona ao detalhe.
-
----
-
-### 4.11 Partida — Detalhe (pódio + participantes)
-
+### 5.11 Partida: detalhe
 - **Endpoints:** `GET /api/partida/listar/:id`; `GET /api/partida/:id/ranking`; `GET /api/partida/:id_partida/jogadores`.
-- **Permissão:** qualquer autenticado.
-- **Layout:** header da partida + pódio (top 3) + tabela de participantes.
-- **Elementos:**
-  - Header: jogo · nível, data/hora, status.
-  - Pódio: `1º` (dourado, centro), `2º`/`3º` (laterais).
-  - Tabela: Posição, Jogador, Vencedor (✓), **colunas dinâmicas** de `config_campos`, Ações (Editar resultado / Remover).
-  - Botão "ADICIONAR JOGADOR" abre o modal de participante.
+- Cabeçalho (jogo, nível, data e hora), pódio dos 3 primeiros e a súmula com as colunas dinâmicas. Editar resultado e tirar jogador pelas rotas de participante (`POST/PUT/DELETE /api/partida/:id_partida/jogador/:id_jogador`).
 
----
+### 5.12 Presença
+- **Endpoints:** `GET /api/presenca/listar?inicio&fim&id_jogador`; `POST /api/presenca/registrar/:id_jogador` (`{ data }`); `DELETE /api/presenca/remover/:id`.
+- Período no calendário, "Registrar presença" e a tabela (Data, Jogador, Registrado por). A marcação rápida do dia fica na lista de jogadores.
 
-### 4.12 Participante — Adicionar / Editar resultado
+### 5.13 Ranking
+- **Endpoint:** `GET /api/ranking`. Tabela de posições com vitórias; os 3 primeiros em destaque.
 
-- **Endpoints:** `POST /api/partida/:id_partida/jogador/:id_jogador` (body `{ posicao_final }`); `PUT ...` (`{ posicao_final, estatisticas, vencedor }`); `DELETE ...` (204).
-- **Permissão:** qualquer autenticado.
-- **Layout:** modal.
-- **Elementos:** Jogador (select de quem ainda não está na partida), Posição final (`>= 1`), inputs dinâmicos de `estatisticas` (texto → input text; numero → input number), toggle Vencedor (auto quando `posicao_final === 1`; a partida pode ter **mais de um** vencedor, e todos contam no ranking).
-- **Validação:** avisar (banner dourado) quando o jogador não tem nível para o jogo e oferecer atalho "Definir nível agora".
+### 5.14 Níveis
+- **Endpoints:** `GET /api/nivel-jogo/jogo/:id_jogo`, `GET /api/nivel-jogo/:id`; `POST /api/nivel-jogo/registrar`, `PUT /api/nivel-jogo/atualizar|desativar|reativar/:id` (superadmin); `PUT /api/jogador-nivel/jogador/:id_jogador/jogo/:id_jogo`.
+- Catálogo de níveis por jogo; o nível de cada jogador se define no perfil dele ou pelo atalho da nova partida.
 
----
+### 5.15 Usuários (superadmin)
+- **Endpoints:** `GET /api/usuario/listar`; `POST /api/usuario/registrar` (`senha ≥ 8`, `tipo ∈ admin | superadmin`); `PUT /api/usuario/atualizar|desativar|reativar/:id`.
+- Tabela (Nome, Usuário, Tipo, Situação) e tela de cadastro.
 
-### 4.13 Presenças
+### 5.16 Meu perfil
+- **Endpoints:** `GET /api/auth/me`; `GET /api/usuario/listar/:id`.
+- Cartão simples com nome, usuário e tipo. "Alterar senha" desabilitado até existir rota.
 
-- **Endpoints:** `GET /api/presenca/listar?inicio&fim&id_jogador` (dd/mm/aaaa ou AAAA-MM-DD); `POST /api/presenca/registrar/:id_jogador` (`{ data }`, a única rota de registro, também usada pela presença rápida; responde a presença + `jogador { total_presencas, patente }`); `DELETE /api/presenca/remover/:id` (204).
-- **Permissão:** qualquer autenticado.
-- **Layout:** toolbar com intervalo de datas + "REGISTRAR PRESENÇA" + painéis de frequência por jogador + tabela.
-- **Elementos:** grade de células (quadradinhos por semana; verde = presente, vazio = ausente) por jogador e tabela (Data, Jogador, Criado por). Ações rápidas "presença hoje" na lista de jogadores.
+## 6. Regras de dados para a interface
 
----
+- **Patente:** pelo total de presenças: 1 (<10), 2 (≥10), 3 (≥50), 4 (≥100), 5 (≥200), 6 (≥300). Exibida como dado (2.4).
+- **Campos dinâmicos:** `texto` vira campo de texto, `numero` campo numérico, `booleano` caixa de marcar no formulário e "Sim/Não" na tabela.
+- **Exigência de nível:** jogador só entra em partida se tiver nível no jogo; a UI avisa na linha e oferece o atalho.
+- **Soft delete:** `ativo` em jogadores, jogos, usuários, níveis e presenças; partida é apagada de vez. Ativar e desativar só por `/desativar` e `/reativar`.
+- **Datas:** entrada `dd/mm/aaaa` ou `AAAA-MM-DD`; `jogada_em` em ISO 8601 com fuso; a UI exibe `dd/mm/aaaa` ou "hoje"/"ontem".
+- **Respostas:** sucesso devolve o recurso; criar 201; remover 204; erro `{ erro: "mensagem" }`, mostrada como está. Login devolve `{ accessToken, usuario }`.
+- **Autenticação:** `Authorization: Bearer <token>`; sem token vai ao Login; 401 encerra a sessão e volta ao Login.
 
-### 4.14 Níveis do Jogador por Jogo
+## 7. Lacunas da API para o visual da L
 
-- **Endpoints:** `GET/PUT /api/jogador-nivel/jogador/:id_jogador/jogo/:id_jogo` etc.
-- **Permissão:** qualquer autenticado.
-- **Layout:** acessível do Detalhe do Jogador (aba "Níveis") e do Detalhe do Jogo (seção "Níveis").
-- **Elementos:** pares `jogo → nível` com stepper inline + salvar; modal "definir nível" vindo do fluxo de participante.
+O mockup mostra dados que a API ainda não entrega prontos. Os detalhes e as sugestões de rota estão no `backlog.md` (itens #43 a #47). Quase tudo dá para montar já, com chamadas extras; o backend deve absorver isso antes de as telas irem para produção.
 
----
+| Na tela | Como montar hoje | Backlog |
+|---|---|---|
+| "Veio hoje" e desfazer | `GET /api/presenca/listar` do dia (traz `id` e `id_jogador`), com "hoje" no fuso do clube | #43 |
+| Coluna Última presença | sem caminho razoável; deixar a coluna vazia até a API trazer o campo | #44 |
+| Variação dos KPIs ("que outubro") | segunda chamada ao `GET /api/dashboard` com o mês anterior | #45 |
+| Mini gráficos e Presenças por dia | agrupar por dia `presenca/listar` e `partida/listar` do mês (partida no fuso do clube) | #46 |
+| Mais jogados | contar por jogo a mesma `partida/listar` do mês | #47 |
+| "N no mês" nas capas | idem, a partir da mesma lista do mês | #47 |
+| Dias fechados no calendário | não existe dado de funcionamento; o mockup supõe terças fechadas | (8) |
 
-### 4.15 Usuários (superadmin)
+## 8. Decisões em aberto
 
-- **Endpoints:** `GET /api/usuario/listar`; `POST /api/usuario/registrar` (`senha ≥ 8`, `tipo ∈ admin | superadmin`); `PUT /api/usuario/atualizar/:id`; `PUT /api/usuario/desativar/:id`; `PUT /api/usuario/reativar/:id`.
-- **Permissão:** **superadmin**.
-- **Layout:** toolbar + tabela + modal de criação.
-- **Elementos:** colunas Nome, Usuário, Tipo (pill), Status, Criado por. Badge "planejado" nas ações indisponíveis.
-
----
-
-### 4.16 Meu Perfil
-
-- **Endpoints:** `GET /api/auth/me` (usuário do token: confere no início se a sessão salva ainda vale); `GET /api/usuario/listar/:id` (self).
-- **Permissão:** qualquer autenticado.
-- **Layout:** card simples.
-- **Elementos:** avatar, nome, nome de usuário, badges de tipo/status, botão "Alterar senha" desabilitado (planejado).
-
-## 5. Mapa Endpoint ↔ Tela
-
-| Endpoint | Tela |
-|---|---|
-| `POST /api/auth/login` | 4.1 Login |
-| `GET /api/auth/me` | Início da sessão / 4.16 Meu Perfil |
-| `GET /api/dashboard` | 4.2 Dashboard |
-| `GET /api/ranking` | 4.2 Dashboard / ranking |
-| `POST /api/usuario/registrar` | 4.15 Usuários |
-| `GET /api/usuario/listar` | 4.15 Usuários |
-| `GET /api/usuario/listar/:id` | 4.16 Meu Perfil |
-| `POST /api/jogador/registrar` | 4.4 Cadastro |
-| `GET /api/jogador/listar` | 4.3 Lista |
-| `GET /api/jogador/listar/:id` | 4.5 Detalhe |
-| `PUT /api/jogador/atualizar/:id` | 4.4 Edição |
-| `PUT /api/jogador/desativar/:id` | 4.3/4.5 Desativar |
-| `PUT /api/jogador/reativar/:id` | 4.3/4.5 Reativar |
-| `POST /api/jogo/registrar` | 4.7 Cadastro |
-| `GET /api/jogo/listar` | 4.6 Lista |
-| `GET /api/jogo/listar/:id` | 4.8 Detalhe |
-| `PUT /api/jogo/atualizar/:id` | 4.7 Edição |
-| `PUT /api/jogo/desativar|reativar/:id` | 4.6 Desativar/Reativar |
-| `POST /api/partida/registrar` | 4.10 Nova |
-| `GET /api/partida/listar` | 4.9 Lista |
-| `GET /api/partida/listar/:id` | 4.11 Detalhe |
-| `PUT /api/partida/atualizar/:id` | 4.10 Edição |
-| `DELETE /api/partida/remover/:id` | 4.9 Excluir |
-| `GET /api/partida/:id/ranking` | 4.11 Ranking |
-| `GET /api/partida/:id_partida/jogadores` | 4.11 Participantes |
-| `POST/PUT/DELETE /api/partida/:id_partida/jogador/:id_jogador` | 4.12 Participante |
-| `POST /api/presenca/registrar/:id_jogador` | 4.13 Registrar e presença rápida |
-| `DELETE /api/presenca/remover/:id` | 4.13 Remover presença |
-| `GET /api/presenca/listar` | 4.13 Presenças |
-| `GET /api/jogador-nivel/...` | 4.5/4.8/4.14 Níveis |
-| `PUT /api/jogador-nivel/jogador/:id_jogador/jogo/:id_jogo` | 4.14 Definir nível |
-| `GET /api/nivel-jogo/jogo/:id_jogo` | 4.8/4.14 Catálogo de níveis |
-| `GET /api/nivel-jogo/:id` | 4.14 Nível do catálogo |
-| `POST /api/nivel-jogo/registrar` | 4.14 Novo nível (superadmin) |
-| `PUT /api/nivel-jogo/atualizar/:id` | 4.14 Editar nível (superadmin) |
-| `PUT /api/nivel-jogo/desativar/:id` | 4.14 Desativar nível (superadmin) |
-| `PUT /api/nivel-jogo/reativar/:id` | 4.14 Reativar nível (superadmin) |
-| `PUT /api/usuario/atualizar/:id` | 4.15 Editar usuário |
-| `PUT /api/usuario/desativar/:id` | 4.15 Desativar usuário (superadmin) |
-| `PUT /api/usuario/reativar/:id` | 4.15 Reativar usuário (superadmin) |
-
-## 6. Notas técnicas para o gerador
-
-- **Patente (rank):** calculada pelo total de presenças — `1` (<10), `2` (≥10), `3` (≥50), `4` (≥100), `5` (≥200), `6` (≥300). Exibir como pill `P1..P6`.
-- **Campos dinâmicos:** jogos definem `config_campos` (`[{ nome, tipo }]`, `tipo ∈ texto | numero | booleano`). Resultados guardam `estatisticas` em JSON. Todo formulário/tabela de estatística de partida deve renderizar dinamicamente a partir dessas configurações — nunca campos fixos. Campo `booleano` renderiza como checkbox (formulário) e `✓/—` (tabela).
-- **Exigência de nível:** jogador só entra em partida se tiver nível para o jogo. UI sinaliza com banner dourado e atalho para definir nível.
-- **Soft delete:** `ativo` booleano em jogadores/jogos/usuários/níveis/presenças (partida é apagada de vez). Ativar e desativar só pelas rotas `/desativar` e `/reativar`. Listas filtram por status; "desativar" pede confirmação; "reativar" para linhas inativas.
-- **Datas:** datas de entrada aceitam `dd/mm/aaaa` ou `AAAA-MM-DD`; `jogada_em` exige ISO 8601 com fuso. Na saída, `DATE` vem `AAAA-MM-DD` e instantes em ISO. A UI exibe `dd/mm/aaaa`.
-- **Planejados:** as agregações dos RF-004/005/006 seguem sem endpoint dedicado. Já existem `GET /api/dashboard` (KPIs + partidas recentes) e `GET /api/ranking`. As ações de usuário (editar/desativar/reativar) e o catálogo de níveis (`/api/nivel-jogo/*`) já têm rota registrada.
-- **Papéis:** `superadmin` = acesso total (CRUD jogos + usuários); `admin` = tudo exceto gestão de usuários e mutações de jogos. Sidebar e ações respeitam `usuario.tipo` do login.
-- **Respostas:** convenção do `mnh-backend/README.md`: sucesso devolve o próprio recurso (ou array), **sem** `sucesso`; criar 201; remover 204 sem corpo; erro sempre `{ erro: "mensagem" }`. O login é a exceção: `{ accessToken, usuario }`.
-
-## 7. Instruções ao modelo gerador de interface
-
-1. Implementar **todas as telas** da seção 4, cada uma ligada aos endpoints da seção 5.
-2. Aplicar o estilo **Pen & Paper Neo Brutalista** da seção 2: papel, tinta, acento verde, amarelo marcador; cantos retos, sombra dura, sem gradientes.
-3. Usar os **tokens** da seção 2.2 exatamente como definidos (incluindo a escala de espaçamento `--space-*`).
-4. Construir a **biblioteca de componentes** (2.3) uma vez e compor as telas.
-5. Implementar **renderização dinâmica** de `config_campos`/`estatisticas`, incluindo o tipo `booleano`.
-6. Implementar **UI por papel** (superadmin/admin) na sidebar e nas ações.
-7. Tratar **fluxo de autenticação**: token salvo no login, `Authorization: Bearer <token>`, redirecionar não autenticado para Login, 401 = sessão expirada.
-8. Criação/edição em **telas dedicadas** (rotas deep-linkable); modais apenas para confirmações.
-9. Texto da UI em **pt-BR**; código/comentários em inglês.
+- **Fontes locais ou CDN:** a Fontshare é uma origem a mais e sem garantia de disponibilidade; servir General Sans localmente é mais seguro.
+- **Dias de funcionamento:** confirmar se o clube fecha às terças antes de bloquear dias no calendário.
+- **Dois botões em ouro** no cartão Na casa hoje: pedido explícito; nenhuma das duas ações se destaca como principal.
