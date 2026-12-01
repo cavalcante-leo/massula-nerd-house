@@ -85,9 +85,10 @@ describe('dashboard', () => {
   it('sem período soma tudo; dados do período cabem no total', async () => {
     const tudo = await dashboard();
     assert.deepEqual(Object.keys(tudo).sort(), [
-      'anterior', 'jogadores_ativos', 'jogos_ativos', 'novos_jogadores', 'novos_jogos', 'partidas', 'por_dia',
-      'presencas', 'ultimas_partidas',
+      'anterior', 'jogadores_ativos', 'jogos_ativos', 'mais_jogados', 'novos_jogadores', 'novos_jogos', 'partidas',
+      'por_dia', 'presencas', 'ultimas_partidas',
     ]);
+    assert.ok(Array.isArray(tudo.mais_jogados));
     assert.equal(tudo.anterior, null);
     assert.equal(tudo.por_dia, null);
     assert.ok(tudo.partidas >= depois.partidas + 1);
@@ -182,5 +183,47 @@ describe('dashboard', () => {
       assert.deepEqual(Object.keys(r.json), ['erro']);
     }
     assert.equal((await amb.req('GET', '/dashboard')).status, 401);
+  });
+});
+
+describe('dashboard: mais_jogados', () => {
+  // Julho de 2018 só é usado aqui: o banco é compartilhado entre os arquivos de teste.
+  const JULHO = 'inicio=2018-07-01&fim=2018-07-31';
+  const sufixo = Date.now();
+  const jogos = {};
+
+  before(async () => {
+    // Partidas por jogo em julho: A 4, B 3 (desativado depois, continua contando), C 2,
+    // D 2, E 1 e F 1 + a das 23h30 de 31/07 = 2. C, D e F empatam em 2 e saem pelo nome; E
+    // fica fora do top 5. G joga só às 00h30 de 01/08, fora do período.
+    const plano = { A: 4, B: 3, C: 2, D: 2, E: 1, F: 1, G: 0 };
+    for (const [letra, total] of Object.entries(plano)) {
+      const jogo = (await amb.req('POST', '/jogo/registrar', { nome: `${letra} mais jogado ${sufixo}` }, token)).json;
+      await amb.req('POST', '/nivel-jogo/registrar', { id_jogo: jogo.id, nivel: 1 }, token);
+      jogos[letra] = jogo;
+      for (let i = 0; i < total; i += 1) {
+        const r = await amb.req('POST', '/partida/registrar', { id_jogo: jogo.id, nivel: 1, jogada_em: `2018-07-1${i}T20:00:00-03:00` }, token);
+        assert.equal(r.status, 201);
+      }
+    }
+    // 23h30 de 31/07 em Brasília ainda é julho; 00h30 de 01/08 já é agosto.
+    await amb.req('POST', '/partida/registrar', { id_jogo: jogos.G.id, nivel: 1, jogada_em: '2018-08-01T00:30:00-03:00' }, token);
+    await amb.req('POST', '/partida/registrar', { id_jogo: jogos.F.id, nivel: 1, jogada_em: '2018-07-31T23:30:00-03:00' }, token);
+    await amb.req('PUT', `/jogo/desativar/${jogos.B.id}`, undefined, token);
+  });
+
+  it('top 5 do período por partidas, com desempate por nome', async () => {
+    const r = await dashboard(JULHO);
+    assert.deepEqual(r.mais_jogados, [
+      { id: jogos.A.id, nome: jogos.A.nome, partidas: 4 },
+      { id: jogos.B.id, nome: jogos.B.nome, partidas: 3 },
+      { id: jogos.C.id, nome: jogos.C.nome, partidas: 2 },
+      { id: jogos.D.id, nome: jogos.D.nome, partidas: 2 },
+      { id: jogos.F.id, nome: jogos.F.nome, partidas: 2 },
+    ]);
+  });
+
+  it('período sem partidas devolve lista vazia', async () => {
+    assert.deepEqual((await dashboard('inicio=2018-06-01&fim=2018-06-30')).mais_jogados, []);
   });
 });

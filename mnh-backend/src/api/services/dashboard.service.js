@@ -4,6 +4,7 @@ const partidasService = require('./partidas.service');
 const { FUSO_CLUBE } = require('../../helpers/data.helpers');
 
 const ULTIMAS_PARTIDAS = 5;
+const MAIS_JOGADOS = 5;
 
 // Condições SQL de um período, com os parâmetros nomeados por `sufixo` (o período atual e o
 // anterior entram na mesma consulta). Partida pelo instante (`jogada_em`); presença pelo dia
@@ -65,9 +66,20 @@ const SQL_POR_DIA = (c) => `
   ) pa ON pa.dia = d.dia::date
   ORDER BY d.dia`;
 
+// Os jogos com mais partidas ativas no período (desempate por nome e id, ordem estável).
+// Jogo desativado continua contando: a partida aconteceu.
+const SQL_MAIS_JOGADOS = (c) => `
+  SELECT j.id, j.nome, COUNT(*)::int AS partidas
+  FROM partida p
+  JOIN jogo j ON j.id = p.id_jogo
+  WHERE ${c.partida}
+  GROUP BY j.id, j.nome
+  ORDER BY partidas DESC, j.nome ASC, j.id ASC
+  LIMIT ${MAIS_JOGADOS}`;
+
 /**
- * KPIs e partidas recentes do dashboard (mnh-docs/design.md, 5.2). As agregações dos
- * RF-004/005/006 (jogador e jogo da semana/mês/ano etc.) não entram aqui.
+ * KPIs, séries e partidas recentes do dashboard (mnh-docs/design.md, 5.2). As outras
+ * agregações dos RF-004/005/006 (jogador e jogo da semana/mês/ano etc.) não entram aqui.
  * - `jogadores_ativos` e `jogos_ativos`: o cadastro de agora, sem período.
  * - `partidas` e `presencas`: no período. Só contam partidas e presenças ativas, como no
  *   ranking e na patente.
@@ -75,13 +87,15 @@ const SQL_POR_DIA = (c) => `
  * - `anterior`: as mesmas quatro contagens no período de comparação, ou null.
  * - `por_dia`: `[{ dia, presencas, partidas }]` para cada dia do período, ou null quando
  *   `opcoes.porDia` é falso (período sem início ou fim, ou longo demais).
+ * - `mais_jogados`: `[{ id, nome, partidas }]`, os 5 jogos com mais partidas no período.
  * - `ultimas_partidas`: as 5 mais recentes do período, no formato padrão da partida.
  *
  * `periodo`: `{ desde, ateExclusivo }`; `dias`: `{ inicio, fim }` em AAAA-MM-DD. Ambos com
  * campos opcionais (sem limite = desde sempre / até hoje). `anterior`: `{ periodo, dias }`
  * no mesmo formato, ou null.
  *
- * Os totais saem numa consulta só, e a série e as últimas partidas vêm depois, em sequência:
+ * Os totais saem numa consulta só, e a série, os mais jogados e as últimas partidas vêm
+ * depois, em sequência:
  * o pool tem 5 conexões, e várias consultas em paralelo por requisição esgotariam o pool
  * com poucos acessos simultâneos.
  *
@@ -139,8 +153,14 @@ const obterDashboard = async (periodo, dias, anterior = null, opcoes = {}) => {
         })
         : null;
 
+      const mais_jogados = await sequelize.query(SQL_MAIS_JOGADOS(atual), {
+        replacements,
+        type: QueryTypes.SELECT,
+        transaction,
+      });
+
       const ultimas_partidas = await partidasService.listarPartidas({}, periodo, ULTIMAS_PARTIDAS, transaction);
-      return { ...totais, por_dia, ultimas_partidas };
+      return { ...totais, por_dia, mais_jogados, ultimas_partidas };
     },
   );
 };
