@@ -14,6 +14,5 @@ router.get('/listar/:id', authMiddleware, jogadorController.obterPorID );
 router.put('/atualizar/:id', authMiddleware, jogadorController.atualizar );
 router.put('/desativar/:id', authMiddleware, jogadorController.desativar );
 router.put('/reativar/:id', authMiddleware, jogadorController.reativar );
-router.post('/registrarPresenca/:id', authMiddleware, jogadorController.registrarPresenca );
 
 module.exports = router;

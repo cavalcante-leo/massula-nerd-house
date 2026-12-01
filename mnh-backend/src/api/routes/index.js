@@ -11,6 +11,7 @@ const partidaRoutes = require('./partida.routes');
 const jogadorNivelRoutes = require('./jogadorNivel.routes');
 const nivelJogoRoutes = require('./nivelJogo.routes');
 const rankingRoutes = require('./ranking.routes');
+const dashboardRoutes = require('./dashboard.routes');
 
 router.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
 
@@ -23,5 +24,6 @@ router.use('/partida', partidaRoutes);
 router.use('/jogador-nivel', jogadorNivelRoutes);
 router.use('/nivel-jogo', nivelJogoRoutes);
 router.use('/ranking', rankingRoutes);
+router.use('/dashboard', dashboardRoutes);
 
 module.exports = router;

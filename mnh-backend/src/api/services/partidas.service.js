@@ -4,9 +4,10 @@ const {
 const { Op } = require('sequelize');
 const { ErroDominio } = require('../../helpers/erros');
 const nivelJogoService = require('./nivelJogo.service');
+const partidaJogadoresService = require('./partidaJogadores.service');
 
-const exigirJogoAtivo = async (id_jogo) => {
-  const jogo = await Jogo.findByPk(id_jogo, { attributes: ['id', 'ativo'] });
+const exigirJogoAtivo = async (id_jogo, transaction = null) => {
+  const jogo = await Jogo.findByPk(id_jogo, { attributes: ['id', 'ativo', 'config_campos'], transaction });
   if (!jogo) throw new ErroDominio(404, `Jogo com id ${id_jogo} não encontrado.`);
   if (!jogo.ativo) throw new ErroDominio(400, 'Jogo desativado: não é possível registrar partidas nele.');
   return jogo;
@@ -21,18 +22,56 @@ const encontrarPartida = async (id) => {
   });
 };
 
+// Formato único da partida nas respostas (detalhe, lista, criar, atualizar): as colunas +
+// jogo { id, nome } + nivelJogo { id, nivel, modelo } + vencedores [{ id, nome }] + total_jogadores.
+const INCLUDES_PARTIDA = [
+  { model: Jogo, as: 'jogo', attributes: ['id', 'nome'] },
+  { model: NivelJogo, as: 'nivelJogo', attributes: ['id', 'nivel', 'modelo'] },
+  {
+    model: PartidaResultado,
+    as: 'resultados',
+    attributes: ['id', 'posicao_final', 'vencedor'],
+    include: [{ model: Jogador, as: 'jogador', attributes: ['id', 'nome'] }],
+  },
+];
+
+const formatarPartida = (partida) => {
+  const json = partida.toJSON();
+  const resultados = json.resultados || [];
+  // Pode haver vários vencedores (README, "Vencedor"). Só `vencedor = true` conta, como no
+  // ranking: sem fallback para o 1º lugar, que fazia a partida mostrar um vencedor que o
+  // ranking não contava. Ordem estável: posição e depois nome.
+  json.vencedores = resultados
+    .filter((r) => r.vencedor && r.jogador)
+    .sort((a, b) => (a.posicao_final ?? Infinity) - (b.posicao_final ?? Infinity)
+      || a.jogador.nome.localeCompare(b.jogador.nome))
+    .map((r) => ({ id: r.jogador.id, nome: r.jogador.nome }));
+  json.total_jogadores = resultados.length;
+  delete json.resultados;
+  return json;
+};
+
+// A partida no formato de resposta, ou null se não existir.
+const obterPartida = async (id) => {
+  const partida = await Partida.findByPk(id, { include: INCLUDES_PARTIDA });
+  return partida ? formatarPartida(partida) : null;
+};
+
 // `periodo`: `{ desde, ateExclusivo }` de `intervaloDoPeriodo` (data.helpers), ou null.
-const listarPartidas = async (filtros = {}, periodo = null) => {
+// `limite`: opcional, as N mais recentes (o dashboard usa 5).
+// `transaction`: opcional, para ler no mesmo snapshot de quem chama (o dashboard).
+const listarPartidas = async (filtros = {}, periodo = null, limite = null, transaction = null) => {
   const where = {};
   if (filtros.id_jogo) where.id_jogo = filtros.id_jogo;
   if (filtros.id_nivel_jogo) where.id_nivel_jogo = filtros.id_nivel_jogo;
   if (filtros.id_jogador) {
     // Filtra pelas partidas em que o jogador participou, mas continua trazendo todos os
-    // resultados de cada uma (senão vencedor e total_jogadores sairiam só do jogador).
+    // resultados de cada uma (senão vencedores e total_jogadores sairiam só do jogador).
     const participacoes = await PartidaResultado.findAll({
       attributes: ['id_partida'],
       where: { id_jogador: filtros.id_jogador },
       raw: true,
+      transaction,
     });
     where.id = participacoes.map((r) => r.id_partida);
   }
@@ -43,41 +82,49 @@ const listarPartidas = async (filtros = {}, periodo = null) => {
   }
   const partidas = await Partida.findAll({
     where,
-    include: [
-      { model: Jogo, as: 'jogo' },
-      { model: NivelJogo, as: 'nivelJogo' },
-      {
-        model: PartidaResultado,
-        as: 'resultados',
-        include: [{ model: Jogador, as: 'jogador', attributes: ['id', 'nome'] }],
-      },
-    ],
-    order: [['jogada_em', 'DESC']],
+    include: INCLUDES_PARTIDA,
+    // id desempata partidas no mesmo instante: ordem estável, e o limite não oscila.
+    order: [['jogada_em', 'DESC'], ['id', 'DESC']],
+    ...(limite ? { limit: limite } : {}),
+    transaction,
   });
 
-  return partidas.map((p) => {
-    const json = p.toJSON();
-    const resultados = json.resultados || [];
-    const vencedor =
-      resultados.find((r) => r.vencedor) || resultados.find((r) => r.posicao_final === 1);
-    json.vencedor = vencedor ? vencedor.jogador?.nome ?? null : null;
-    json.total_jogadores = resultados.length;
-    delete json.resultados;
-    return json;
-  });
+  return partidas.map(formatarPartida);
 };
 
+/**
+ * Cria a partida e, se vierem, os participantes (formato já validado por
+ * validarListaParticipantes) numa transação só: qualquer erro desfaz tudo, e não sobra
+ * partida pela metade.
+ */
 const criarPartida = async (dados) => {
-  const { id_jogo, nivel, jogada_em, criado_por } = dados;
+  const { id_jogo, nivel, jogada_em, criado_por, participantes = [] } = dados;
 
-  await exigirJogoAtivo(id_jogo);
-  const nivelJogo = await nivelJogoService.exigirNivelAtivo(id_jogo, nivel);
+  return await sequelize.transaction(async (transaction) => {
+    const jogo = await exigirJogoAtivo(id_jogo, transaction);
+    const nivelJogo = await nivelJogoService.exigirNivelAtivo(id_jogo, nivel, transaction);
 
-  return await Partida.create({
-    id_jogo,
-    id_nivel_jogo: nivelJogo.id,
-    jogada_em,
-    criado_por
+    if (participantes.length) {
+      partidaJogadoresService.validarEstatisticasDaLista(participantes, jogo.config_campos || []);
+      const ids = participantes.map((p) => Number(p.id_jogador));
+      await partidaJogadoresService.exigirJogadoresAptos(ids, jogo.id, transaction);
+    }
+
+    const partida = await Partida.create({
+      id_jogo,
+      id_nivel_jogo: nivelJogo.id,
+      jogada_em,
+      criado_por,
+    }, { transaction });
+
+    for (const p of participantes) {
+      await partidaJogadoresService.adicionarParticipante(partida.id, Number(p.id_jogador), {
+        posicao_final: p.posicao_final,
+        estatisticas: p.estatisticas,
+        vencedor: p.vencedor,
+      }, transaction);
+    }
+    return partida;
   });
 };
 
@@ -134,6 +181,7 @@ const obterRankingPartida = async (id_partida) => {
 
 module.exports = {
   encontrarPartida,
+  obterPartida,
   listarPartidas,
   criarPartida,
   atualizarPartida,

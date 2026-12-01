@@ -41,3 +41,19 @@ exports.login = async (req, res) => {
     return res.status(500).json({ erro: 'Erro interno ao realizar login.' });
   }
 };
+
+// Sessão atual. O token já foi conferido pelo auth.middleware (assinatura, validade e usuário
+// ativo no banco); aqui só devolvemos os dados do usuário, no mesmo formato do login.
+// O frontend chama ao iniciar para saber se o token salvo ainda vale e qual é o papel atual.
+exports.me = async (req, res) => {
+  try {
+    const usuario = await Usuario.findByPk(req.usuario.id, {
+      attributes: ['id', 'nome', 'nome_usuario', 'tipo'],
+    });
+    if (!usuario) return res.status(401).json({ erro: 'Usuário inexistente ou desativado.' });
+    return res.status(200).json(usuario);
+  } catch (err) {
+    console.error('Erro ao obter sessão:', err);
+    return res.status(500).json({ erro: 'Erro ao obter sessão.' });
+  }
+};

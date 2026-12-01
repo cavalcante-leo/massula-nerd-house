@@ -44,8 +44,9 @@ exports.definirNivel = async (req, res) => {
     const jogo = await Jogo.findByPk(id_jogo);
     if (!jogador || !jogo) return res.status(404).json({ erro: 'Jogador ou Jogo não encontrado' });
 
-    const result = await jogadorNivelService.criarOuAtualizarNivel(id_jogador, id_jogo, nivel);
-    return res.status(200).json({ sucesso: true, nivel: result });
+    await jogadorNivelService.criarOuAtualizarNivel(id_jogador, id_jogo, nivel);
+    // O vínculo no mesmo formato do GET /jogador/:id_jogador/jogo/:id_jogo (com nivelJogo).
+    return res.status(200).json(await jogadorNivelService.encontrarNivel(id_jogador, id_jogo));
   } catch (err) {
     return responderErro(res, err, 'Erro ao definir nível do jogador.');
   }

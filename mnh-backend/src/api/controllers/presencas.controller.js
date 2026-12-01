@@ -11,22 +11,26 @@ exports.registrarPresenca = async (req, res) => {
 
     const resultado = await presencasService.registrarPresencaDoJogador({
       id_jogador,
-      data: req.body.data,
+      data: req.body?.data,
       criado_por,
     });
     if (resultado.erro) {
       return res.status(resultado.erro.status).json({ erro: resultado.erro.mensagem });
     }
-    const { jogador, presenca, totalPresencas } = resultado;
+    const { jogador, presenca, resumo } = resultado;
 
+    // A presença criada, com o resumo do jogador já recalculado: o "Marcar" da lista
+    // atualiza total, patente, última presença e "Veio hoje" sem buscar o jogador de novo.
+    // Mesmos campos de presença do formato do jogador (jogador.controller, comPresencas).
     return res.status(201).json({
-      sucesso: true,
-      presenca,
+      ...presenca.toJSON(),
       jogador: {
         id: jogador.id,
         nome: jogador.nome,
-        patente: jogadorService.calcularPatente(totalPresencas),
-        criado_por: criado_por
+        total_presencas: resumo.total,
+        patente: jogadorService.calcularPatente(resumo.total),
+        ultima_presenca: resumo.ultima,
+        presenca_hoje: resumo.idHoje ? { id: Number(resumo.idHoje) } : null,
       },
     });
   } catch (err) {
@@ -55,15 +59,8 @@ exports.listarPresencas = async (req, res) => {
 
 exports.removerPresenca = async (req, res) => {
   try {
-    const { presenca, totalPresencas } = await presencasService.removerPresenca(req.params.id, req.usuario.id);
-    return res.status(200).json({
-      sucesso: 'Presença removida com sucesso.',
-      id: presenca.id,
-      id_jogador: presenca.id_jogador,
-      data_presenca: presenca.data_presenca,
-      presencas_total: totalPresencas,
-      patente: jogadorService.calcularPatente(totalPresencas),
-    });
+    await presencasService.removerPresenca(req.params.id, req.usuario.id);
+    return res.status(204).end();
   } catch (err) {
     return responderErro(res, err, 'Erro ao remover presença.');
   }

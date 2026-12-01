@@ -111,6 +111,59 @@ const intervaloDoPeriodo = (inicio, fim) => {
     return { desde, ateExclusivo }
 }
 
+const ERRO_PERIODO_NOMEADO = 'periodo aceita só "mes_atual", e sem inicio nem fim.'
+
+/**
+ * Lê `inicio`/`fim` de filtros que aceitam só **dias** (dd/mm/aaaa ou AAAA-MM-DD), no fuso
+ * do clube e com o dia final inteiro: dashboard e listagem de jogos. (Ranking e listagem de
+ * partidas aceitam também instante com fuso e usam `intervaloDoPeriodo` direto.)
+ *
+ * `periodo=mes_atual` troca os dois pelo mês corrente até hoje, calculados aqui no servidor
+ * (hojeNoClube), para a tela não depender do relógio do navegador. Junto com `inicio`/`fim`
+ * é ambíguo e vira erro.
+ *
+ * Retorna `{ erro }` (mensagem para 400) ou `{ diaInicio, diaFim, periodo }`: os dias em
+ * AAAA-MM-DD (ou null = sem limite) e o `{ desde, ateExclusivo }` de `intervaloDoPeriodo`.
+ * `agora` só existe para teste.
+ */
+const lerPeriodoEmDias = ({ inicio, fim, periodo: nomeado } = {}, agora = new Date()) => {
+    if (nomeado !== undefined) {
+        if (nomeado !== 'mes_atual' || inicio || fim) return { erro: ERRO_PERIODO_NOMEADO }
+        const hoje = hojeNoClube(agora)
+        inicio = `${hoje.slice(0, 8)}01`
+        fim = hoje
+    }
+    const diaInicio = inicio ? paraDataBanco(inicio) : null
+    const diaFim = fim ? paraDataBanco(fim) : null
+    if ((inicio && !diaInicio) || (fim && !diaFim)) {
+        return { erro: 'inicio/fim inválidos. Use dd/mm/aaaa ou AAAA-MM-DD.' }
+    }
+    if (diaInicio && diaFim && diaInicio > diaFim) {
+        return { erro: 'inicio deve ser anterior ou igual a fim.' }
+    }
+    const periodo = intervaloDoPeriodo(diaInicio ?? undefined, diaFim ?? undefined)
+    return { diaInicio, diaFim, periodo }
+}
+
+// O mesmo dia (AAAA-MM-DD) no mês anterior, cortado no último dia dele: 31/03 → 28 ou 29/02.
+const mesmoDiaNoMesAnterior = (diaBanco) => {
+    const [ano, mes, dia] = diaBanco.split('-').map(Number)
+    const anoAnterior = mes === 1 ? ano - 1 : ano
+    const mesAnterior = mes === 1 ? 12 : mes - 1
+    // Dia 0 do mês seguinte = último dia do mês anterior (meses do Date.UTC começam em 0).
+    const ultimoDia = new Date(Date.UTC(anoAnterior, mesAnterior, 0)).getUTCDate()
+    const dd = String(Math.min(dia, ultimoDia)).padStart(2, '0')
+    return `${anoAnterior}-${String(mesAnterior).padStart(2, '0')}-${dd}`
+}
+
+// "Mesmo trecho do mês anterior" de um período dentro de um mês (AAAA-MM-DD, inclusivos):
+// 01–18/11 → 01–18/10; 01–31/03 → 01–28/02. Quem chama garante que inicio e fim estão no
+// mesmo mês: fora disso, o trecho anterior se sobreporia ao atual.
+const mesmoTrechoDoMesAnterior = (inicio, fim) => ({
+    inicio: mesmoDiaNoMesAnterior(inicio),
+    fim: mesmoDiaNoMesAnterior(fim),
+})
+
 // Data dd/mm/aaaa depois de hoje, no fuso do clube (não no fuso do servidor nem em UTC).
 const dataEhFutura = (dataString) => {
     if (!validarData(dataString)) return false
@@ -140,6 +193,8 @@ module.exports = {
     FUSO_CLUBE,
     hojeNoClube,
     intervaloDoPeriodo,
+    mesmoTrechoDoMesAnterior,
+    lerPeriodoEmDias,
     validarData,
     dataEhFutura,
     dataEhPassada,

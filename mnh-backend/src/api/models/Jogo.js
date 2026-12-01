@@ -20,6 +20,10 @@ const Jogo = sequelize.define('Jogo', {
   descricao: {
     type: DataTypes.TEXT,
   },
+  imagem_url: {
+    type: DataTypes.STRING(500),
+    allowNull: true,
+  },
   ativo: {
     type: DataTypes.BOOLEAN,
     defaultValue: true,

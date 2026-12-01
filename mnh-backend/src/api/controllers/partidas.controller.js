@@ -1,13 +1,21 @@
 const partidasService = require('../services/partidas.service');
+const partidaJogadoresService = require('../services/partidaJogadores.service');
 const { ehIdValido } = require('../middlewares/validarIds');
 const { validarInstante, intervaloDoPeriodo } = require('../../helpers/data.helpers');
 const { responderErro } = require('../../helpers/erros');
+
+// Criar, obter e atualizar respondem a partida no mesmo formato da lista.
+const responderPartida = async (res, status, id) => {
+  const partida = await partidasService.obterPartida(id);
+  if (!partida) return res.status(404).json({ erro: 'Partida não encontrada.' });
+  return res.status(status).json(partida);
+};
 
 const ERRO_JOGADA_EM = 'Campo jogada_em deve ser data e hora ISO 8601 com fuso (ex.: 2026-11-22T23:00:00.000Z ou 2026-11-22T20:00:00-03:00).';
 
 exports.criarPartida = async (req, res) => {
   try {
-    const { id_jogo, nivel, jogada_em } = req.body;
+    const { id_jogo, nivel, jogada_em, participantes } = req.body;
     const criado_por = req.usuario.id;
 
     if (!id_jogo || !nivel || !jogada_em) {
@@ -26,8 +34,14 @@ exports.criarPartida = async (req, res) => {
       return res.status(400).json({ erro: ERRO_JOGADA_EM });
     }
 
-    const partida = await partidasService.criarPartida({ id_jogo, nivel, jogada_em: dataJogada, criado_por });
-    return res.status(201).json(partida);
+    // Opcional: [{ id_jogador, posicao_final?, estatisticas?, vencedor? }], gravados na
+    // mesma transação da partida.
+    if (participantes !== undefined) partidaJogadoresService.validarListaParticipantes(participantes);
+
+    const partida = await partidasService.criarPartida({
+      id_jogo, nivel, jogada_em: dataJogada, criado_por, participantes,
+    });
+    return await responderPartida(res, 201, partida.id);
   } catch (err) {
     if (err.name === 'SequelizeForeignKeyConstraintError') {
       return res.status(409).json({ erro: 'Violação de chave estrangeira. Verifique se id_jogo existe.' });
@@ -58,10 +72,7 @@ exports.listarPartidas = async (req, res) => {
 
 exports.obterPartida = async (req, res) => {
   try {
-    const { id } = req.params;
-    const partida = await partidasService.encontrarPartida(id);
-    if (!partida) return res.status(404).json({ erro: 'Partida não encontrada' });
-    return res.json(partida);
+    return await responderPartida(res, 200, req.params.id);
   } catch (err) {
     return responderErro(res, err, 'Erro ao buscar partida.');
   }
@@ -82,8 +93,8 @@ exports.atualizarPartida = async (req, res) => {
       dados.jogada_em = validarInstante(dados.jogada_em);
       if (!dados.jogada_em) return res.status(400).json({ erro: ERRO_JOGADA_EM });
     }
-    const partida = await partidasService.atualizarPartida(id, dados, atualizado_por);
-    return res.json({ sucesso: true, partida });
+    await partidasService.atualizarPartida(id, dados, atualizado_por);
+    return await responderPartida(res, 200, id);
   } catch (err) {
     return responderErro(res, err, 'Erro ao atualizar partida.');
   }
@@ -93,7 +104,7 @@ exports.deletarPartida = async (req, res) => {
   try {
     const { id } = req.params;
     await partidasService.removerPartida(id);
-    return res.json({ sucesso: true });
+    return res.status(204).end();
   } catch (err) {
     return responderErro(res, err, 'Erro ao remover partida.');
   }

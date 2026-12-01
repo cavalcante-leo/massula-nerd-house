@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { NivelJogo, Jogo, JogadorNivelJogo, Jogador } = require('../models');
+const { NivelJogo, Jogo, JogadorNivelJogo } = require('../models');
 const { ErroDominio } = require('../../helpers/erros');
 
 const encontrarNivel = async (id) => {
@@ -12,16 +12,11 @@ const encontrarNiveisPorJogo = async (id_jogo, filtros = {}) => {
   const where = { id_jogo };
   if (filtros.ativo === true || filtros.ativo === false) where.ativo = filtros.ativo;
 
+  // Mesmo formato de encontrarNivel. Os jogadores de cada nível ficam em
+  // GET /jogador-nivel/jogo/:id_jogo.
   return await NivelJogo.findAll({
     where,
-    include: [
-      { model: Jogo, as: 'jogo', attributes: ['id', 'nome'] },
-      {
-        model: JogadorNivelJogo,
-        as: 'jogadoresNivel',
-        include: [{ model: Jogador, as: 'jogador', attributes: ['id', 'nome'] }],
-      },
-    ],
+    include: [{ model: Jogo, as: 'jogo', attributes: ['id', 'nome'] }],
     order: [['nivel', 'ASC']],
   });
 };

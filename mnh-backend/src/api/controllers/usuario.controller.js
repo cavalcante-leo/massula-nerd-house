@@ -8,6 +8,13 @@ const SENHA_MIN = 8;
 
 const mesmoUsuario = (logado, idParam) => Number(idParam) === Number(logado.id);
 
+// Formato único do usuário em todas as respostas: as colunas, nunca o senha_hash.
+const semSenha = (usuario) => {
+  const json = usuario.toJSON();
+  delete json.senha_hash;
+  return json;
+};
+
 // CREATE
 exports.registrar = async (req, res) => {
   try {
@@ -44,13 +51,7 @@ exports.registrar = async (req, res) => {
       criado_por: usuarioLogado.id,
     });
 
-    return res.status(201).json({
-      id: usuario.id,
-      nome: usuario.nome,
-      nome_usuario: usuario.nome_usuario,
-      tipo: usuario.tipo,
-      ativo: usuario.ativo,
-    });
+    return res.status(201).json(semSenha(usuario));
   } catch (err) {
     return responderErro(res, err, 'Erro ao registrar usuário.');
   }
@@ -107,8 +108,14 @@ exports.obterPorID = async (req, res) => {
 exports.atualizar = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nome, nome_usuario, senha, tipo, ativo } = req.body;
+    const { nome, nome_usuario, senha, tipo } = req.body;
     const usuarioLogado = req.usuario;
+
+    // Ativar e desativar só pelas rotas próprias, que têm as travas (ex.: não desativar a si
+    // mesmo). Pelo PUT, o superadmin podia se desativar e travar a administração.
+    if (req.body.ativo !== undefined) {
+      return res.status(400).json({ erro: 'Para ativar ou desativar, use as rotas /desativar e /reativar.' });
+    }
 
     const usuario = await Usuario.findByPk(id);
     if (!usuario) {
@@ -154,26 +161,10 @@ exports.atualizar = async (req, res) => {
       usuario.tipo = tipo;
     }
 
-    if (ativo !== undefined) {
-      if (usuarioLogado.tipo !== 'superadmin') {
-        return res.status(403).json({ erro: 'Apenas super administradores podem ativar/desativar usuários.' });
-      }
-      usuario.ativo = ativo === true || ativo === 'true' || ativo === 1;
-    }
-
     usuario.atualizado_por = usuarioLogado.id;
     await usuario.save();
 
-    return res.status(200).json({
-      sucesso: 'Usuário atualizado com sucesso.',
-      usuario: {
-        id: usuario.id,
-        nome: usuario.nome,
-        nome_usuario: usuario.nome_usuario,
-        tipo: usuario.tipo,
-        ativo: usuario.ativo,
-      },
-    });
+    return res.status(200).json(semSenha(usuario));
   } catch (err) {
     return responderErro(res, err, 'Erro ao atualizar usuário.');
   }
@@ -205,7 +196,7 @@ exports.desativar = async (req, res) => {
     usuario.ativo = false;
     usuario.atualizado_por = usuarioLogado.id;
     await usuario.save();
-    return res.status(200).json({ sucesso: 'Usuário desativado com sucesso.' });
+    return res.status(200).json(semSenha(usuario));
   } catch (err) {
     return responderErro(res, err, 'Erro ao desativar usuário.');
   }
@@ -233,7 +224,7 @@ exports.reativar = async (req, res) => {
     usuario.ativo = true;
     usuario.atualizado_por = usuarioLogado.id;
     await usuario.save();
-    return res.status(200).json({ sucesso: 'Usuário reativado com sucesso.' });
+    return res.status(200).json(semSenha(usuario));
   } catch (err) {
     return responderErro(res, err, 'Erro ao reativar usuário.');
   }

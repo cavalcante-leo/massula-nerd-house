@@ -42,9 +42,18 @@ describe('nível do jogador por jogo', () => {
   });
 
   it('redefinir o mesmo nível é idempotente', async () => {
-    const antes = (await definir(jogoA.id, 3)).json.nivel.id;
-    const depois = (await definir(jogoA.id, 3)).json.nivel.id;
+    const antes = (await definir(jogoA.id, 3)).json.id;
+    const depois = (await definir(jogoA.id, 3)).json.id;
     assert.equal(antes, depois);
+  });
+
+  it('o PUT devolve o vínculo no formato do GET, sem sucesso', async () => {
+    const r = await definir(jogoA.id, 3);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.sucesso, undefined);
+    assert.equal(r.json.nivelJogo.nivel, 3);
+    const atual = await amb.req('GET', `/jogador-nivel/jogador/${jogador.id}/jogo/${jogoA.id}`, undefined, token);
+    assert.deepEqual(r.json, atual.json);
   });
 
   it('nível em outro jogo não mexe no primeiro', async () => {

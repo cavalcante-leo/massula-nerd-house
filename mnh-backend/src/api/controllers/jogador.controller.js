@@ -1,9 +1,26 @@
 const { Jogador, JogadorPresenca } = require('../models');
 const { fn, col } = require('sequelize');
-const dataHelpers = require('../../helpers/data.helpers');
 const jogadorServices = require('../services/jogador.service');
 const presencaService = require('../services/presenca.service');
 const { responderErro } = require('../../helpers/erros');
+
+// Formato único do jogador em todas as respostas: as colunas + o resumo das presenças
+// ativas (total, patente calculada a partir dele, a data da última ou null, e a presença
+// de hoje no fuso do clube: `{ id }` para o "Veio hoje" desfazer, ou null).
+const comPresencas = (jogadorJson, { total, ultima, idHoje }) => ({
+  ...jogadorJson,
+  total_presencas: total,
+  patente: jogadorServices.calcularPatente(total),
+  ultima_presenca: ultima,
+  presenca_hoje: idHoje ? { id: Number(idHoje) } : null,
+});
+
+const SEM_PRESENCAS = { total: 0, ultima: null, idHoje: null };
+
+const responderJogador = async (res, status, jogador) => {
+  const resumo = await presencaService.resumoDePresencasDoJogador(jogador.id);
+  return res.status(status).json(comPresencas(jogador.toJSON(), resumo));
+};
 
 // CREATE
 exports.registrar = async (req, res) => {
@@ -23,13 +40,7 @@ exports.registrar = async (req, res) => {
       criado_por
     });
 
-    return res.status(201).json({
-      id: jogador.id,
-      nome: jogador.nome,
-      instagram: jogador.instagram,
-      telefone: jogador.telefone,
-      criado_por: criado_por
-    });
+    return res.status(201).json(comPresencas(jogador.toJSON(), SEM_PRESENCAS));
   } catch (err) {
     return responderErro(res, err, 'Erro ao registrar jogador.');
   }
@@ -49,8 +60,11 @@ exports.listar = async (req, res) => {
     const jogadores = await Jogador.findAll({
       where,
       attributes: {
-        exclude: ['criado_em', 'atualizado_em'],
-        include: [[fn('COUNT', col('presencas.id')), 'total_presencas']],
+        include: [
+          [fn('COUNT', col('presencas.id')), 'total_presencas'],
+          [fn('MAX', col('presencas.data_presenca')), 'ultima_presenca'],
+          [presencaService.idDaPresencaDeHoje({ noJoin: true }), 'id_presenca_hoje'],
+        ],
       },
       include: [{
         model: JogadorPresenca,
@@ -67,10 +81,12 @@ exports.listar = async (req, res) => {
     });
 
     const resposta = jogadores.map((j) => {
-      const obj = j.toJSON();
-      obj.total_presencas = Number(obj.total_presencas) || 0;
-      obj.patente = jogadorServices.calcularPatente(obj.total_presencas);
-      return obj;
+      const { total_presencas, ultima_presenca, id_presenca_hoje, ...obj } = j.toJSON();
+      return comPresencas(obj, {
+        total: Number(total_presencas) || 0,
+        ultima: ultima_presenca ?? null,
+        idHoje: id_presenca_hoje ?? null,
+      });
     });
 
     return res.status(200).json(resposta);
@@ -89,13 +105,7 @@ exports.obterPorID = async (req, res) => {
       return res.status(404).json({ erro: 'Jogador não encontrado.' });
     }
 
-    const totalPresencas = await presencaService.contarPresencasPorJogador(id);
-
-    const jogadorJson = jogador.toJSON();
-    jogadorJson.total_presencas = totalPresencas;
-    jogadorJson.patente_calculada = jogadorServices.calcularPatente(totalPresencas);
-
-    return res.status(200).json(jogadorJson);
+    return await responderJogador(res, 200, jogador);
   } catch (err) {
     return responderErro(res, err, 'Erro ao buscar jogador.');
   }
@@ -120,95 +130,36 @@ exports.atualizar = async (req, res) => {
     jogador.atualizado_por = atualizado_por;
     await jogador.save();
 
-    return res.status(200).json({
-      sucesso: 'Jogador atualizado com sucesso.',
-      jogador_atualizado: {
-        id: jogador.id,
-        nome: jogador.nome,
-        instagram: jogador.instagram,
-        telefone: jogador.telefone,
-        ativo: jogador.ativo
-      }
-    });
+    return await responderJogador(res, 200, jogador);
   } catch (err) {
     return responderErro(res, err, 'Erro ao atualizar jogador.');
   }
 };
 
-// SOFT DELETE
-exports.desativar = async (req, res) => {
+// Desativar e reativar: 200 com o jogador atualizado; 409 se já estiver no estado pedido.
+const alterarAtivo = (ativo, jaEsta, msgErro) => async (req, res) => {
   try {
-    const { id } = req.params;
-    const jogador = await jogadorServices.encontrarJogador(id);
+    const jogador = await jogadorServices.encontrarJogador(req.params.id);
 
     if (!jogador) {
       return res.status(404).json({ erro: 'Jogador não encontrado.' });
     }
-
-    if (jogador.ativo) {
-      jogador.ativo = false;
-      jogador.atualizado_por = req.usuario.id;
-      await jogador.save();
-      return res.status(200).json({ sucesso: 'Jogador desativado com sucesso.' });
-    } else {
-      return res.status(409).json({ sucesso: 'Jogador já está desativado.' });
+    if (jogador.ativo === ativo) {
+      return res.status(409).json({ erro: jaEsta });
     }
+
+    jogador.ativo = ativo;
+    jogador.atualizado_por = req.usuario.id;
+    await jogador.save();
+    return await responderJogador(res, 200, jogador);
   } catch (err) {
-    return responderErro(res, err, 'Erro ao desativar jogador.');
+    return responderErro(res, err, msgErro);
   }
 };
+
+// SOFT DELETE
+exports.desativar = alterarAtivo(false, 'Jogador já está desativado.', 'Erro ao desativar jogador.');
 
 // REATIVAR
-exports.reativar = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const jogador = await jogadorServices.encontrarJogador(id);
+exports.reativar = alterarAtivo(true, 'Jogador já está ativo.', 'Erro ao reativar jogador.');
 
-    if (!jogador) {
-      return res.status(404).json({ erro: 'Jogador não encontrado.' });
-    }
-
-    if (!jogador.ativo) {
-      jogador.ativo = true;
-      jogador.atualizado_por = req.usuario.id;
-      await jogador.save();
-      return res.status(200).json({ sucesso: 'Jogador reativado com sucesso.' });
-    } else {
-      return res.status(409).json({ sucesso: 'Jogador já está ativo.' });
-    }
-  } catch (err) {
-    return responderErro(res, err, 'Erro ao reativar jogador.');
-  }
-};
-
-// REGISTRAR PRESENÇA
-// Mesmo fluxo de POST /presenca/registrar/:id_jogador, com o formato de resposta
-// que a presença rápida do frontend espera.
-exports.registrarPresenca = async (req, res) => {
-  try {
-    const resultado = await presencaService.registrarPresencaDoJogador({
-      id_jogador: req.params.id,
-      data: req.body.data,
-      criado_por: req.usuario.id,
-    });
-    if (resultado.erro) {
-      return res.status(resultado.erro.status).json({ erro: resultado.erro.mensagem });
-    }
-    const { jogador, presenca: novaPresenca, totalPresencas } = resultado;
-
-    return res.status(200).json({
-      sucesso: 'Presença registrada com sucesso.',
-      jogador: {
-        id: jogador.id,
-        nome: jogador.nome,
-        instagram: jogador.instagram,
-        telefone: jogador.telefone,
-        presencas_total: totalPresencas,
-        patente: jogadorServices.calcularPatente(totalPresencas),
-        data_presenca: dataHelpers.formatarParaExibicao(novaPresenca.data_presenca)
-      }
-    });
-  } catch (err) {
-    return responderErro(res, err, 'Erro ao registrar presença.');
-  }
-};

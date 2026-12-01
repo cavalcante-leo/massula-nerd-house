@@ -9,6 +9,12 @@ const validarModelo = (modelo) => {
   return typeof modelo === 'string' && modelo.length <= 255;
 };
 
+// Formato único do nível em todas as respostas: as colunas + o jogo ({ id, nome }).
+const responderNivel = async (res, status, id) => {
+  const nivel = await nivelJogoService.encontrarNivel(id);
+  return res.status(status).json(nivel);
+};
+
 // CREATE
 exports.registrar = async (req, res) => {
   try {
@@ -42,14 +48,7 @@ exports.registrar = async (req, res) => {
       criado_por,
     });
 
-    return res.status(201).json({
-      id: nivelJogo.id,
-      id_jogo: nivelJogo.id_jogo,
-      nivel: nivelJogo.nivel,
-      modelo: nivelJogo.modelo,
-      ativo: nivelJogo.ativo,
-      criado_por: nivelJogo.criado_por,
-    });
+    return await responderNivel(res, 201, nivelJogo.id);
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ erro: 'Já existe um nível com esse número para este jogo.' });
@@ -96,8 +95,14 @@ exports.obterPorID = async (req, res) => {
 exports.atualizar = async (req, res) => {
   try {
     const { id } = req.params;
-    const { nivel, modelo, ativo } = req.body;
+    const { nivel, modelo } = req.body;
     const atualizado_por = req.usuario.id;
+
+    // Ativar/desativar só pelas rotas próprias: /desativar recusa nível com jogadores
+    // vinculados, e aceitar `ativo` aqui pulava essa trava.
+    if (req.body.ativo !== undefined) {
+      return res.status(400).json({ erro: 'Use /nivel-jogo/desativar/:id ou /nivel-jogo/reativar/:id para mudar o ativo.' });
+    }
 
     const existente = await nivelJogoService.encontrarNivel(id);
     if (!existente) {
@@ -127,21 +132,11 @@ exports.atualizar = async (req, res) => {
       {
         nivel: nivel !== undefined ? Number(nivel) : undefined,
         modelo,
-        ativo,
       },
       atualizado_por
     );
 
-    return res.status(200).json({
-      sucesso: 'Nível atualizado com sucesso.',
-      nivel: {
-        id: atualizado.id,
-        id_jogo: atualizado.id_jogo,
-        nivel: atualizado.nivel,
-        modelo: atualizado.modelo,
-        ativo: atualizado.ativo,
-      },
-    });
+    return await responderNivel(res, 200, atualizado.id);
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ erro: 'Já existe um nível com esse número para este jogo.' });
@@ -171,7 +166,7 @@ exports.desativar = async (req, res) => {
     }
 
     await nivelJogoService.atualizarNivel(id, { ativo: false }, req.usuario.id);
-    return res.status(200).json({ sucesso: 'Nível desativado com sucesso.' });
+    return await responderNivel(res, 200, id);
   } catch (err) {
     return responderErro(res, err, 'Erro ao desativar nível.');
   }
@@ -191,7 +186,7 @@ exports.reativar = async (req, res) => {
     }
 
     await nivelJogoService.atualizarNivel(id, { ativo: true }, req.usuario.id);
-    return res.status(200).json({ sucesso: 'Nível reativado com sucesso.' });
+    return await responderNivel(res, 200, id);
   } catch (err) {
     return responderErro(res, err, 'Erro ao reativar nível.');
   }

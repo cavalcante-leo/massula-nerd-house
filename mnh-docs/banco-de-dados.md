@@ -37,6 +37,7 @@ tipo VARCHAR(20) NOT NULL DEFAULT 'admin'
 | nome           | varchar   |                                          |
 | config_campos  | JSONB     | configuração flexível de campos por jogo |
 | descricao      | text      |                                          |
+| imagem_url     | varchar(500) | nullable; capa do jogo, URL externa `https` |
 | criado_por     | int       | fk → usuario.id                          |
 | criado_em      | timestamptz |                                          |
 | atualizado_por | int       | fk → usuario.id                          |

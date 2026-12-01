@@ -7,8 +7,8 @@ Sistema de gestão do clube de jogos Massula Nerd House: jogadores, presenças, 
 | Pasta | O que é |
 |---|---|
 | `mnh-backend/` | API REST: Node.js + Express + Sequelize (CommonJS). Detalhes de rotas e regras de negócio no `mnh-backend/README.md`. |
-| `mnh-frontend/` | SPA React 18 + TypeScript + Vite (PWA), React Query, Zustand, react-hook-form + zod. Fala **só** com a API (`VITE_API_URL`), nunca direto com o banco. |
-| `mnh-docs/` | `banco-de-dados.md` (modelo de dados), `design.md`, `diagrams/der.canvas` (Obsidian). |
+| `mnh-frontend/` | SPA React 18 + TypeScript + Vite (PWA). **Congelado:** incompatível com a API desde o envelope padrão de respostas (`mnh-backend/README.md`, "Convenção de respostas"). Será substituído por um frontend Angular e removido depois; não evoluir nem corrigir. |
+| `mnh-docs/` | `banco-de-dados.md` (modelo de dados), `design.md` (sistema visual e telas do frontend Angular, a partir da opção L dos mockups; os contratos de API seguem o README do backend), `diagrams/der.canvas` (Obsidian). |
 | `backlog.md` | Achados não bloqueantes da `/critique`, para revisar depois. Não entra nos commits de feature. |
 
 ## Infra
