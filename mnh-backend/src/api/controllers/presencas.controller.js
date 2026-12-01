@@ -11,7 +11,7 @@ exports.registrarPresenca = async (req, res) => {
 
     const resultado = await presencasService.registrarPresencaDoJogador({
       id_jogador,
-      data: req.body.data,
+      data: req.body?.data,
       criado_por,
     });
     if (resultado.erro) {

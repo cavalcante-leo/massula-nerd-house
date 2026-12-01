@@ -62,8 +62,11 @@ const ERRO_PRESENCA_DUPLICADA = { status: 409, mensagem: 'Presença já registra
  * Retorna `{ erro: { status, mensagem } }` ou `{ jogador, presenca, totalPresencas }`.
  */
 const registrarPresencaDoJogador = async ({ id_jogador, data, criado_por }) => {
-  // dd/mm/aaaa ou AAAA-MM-DD (o <input type="date"> do frontend), sempre uma data real.
-  const dataPresenca = dataHelpers.paraDataBanco(data);
+  // Sem `data`: hoje no fuso do clube, pelo relógio do servidor (o "Marcar" da lista não
+  // depende do relógio do navegador). Com `data`: dd/mm/aaaa ou AAAA-MM-DD, sempre uma data real.
+  const dataPresenca = data === undefined || data === null
+    ? dataHelpers.hojeNoClube()
+    : dataHelpers.paraDataBanco(data);
   if (!dataPresenca) {
     return { erro: { status: 400, mensagem: 'Data inválida. Use dd/mm/aaaa ou AAAA-MM-DD.' } };
   }

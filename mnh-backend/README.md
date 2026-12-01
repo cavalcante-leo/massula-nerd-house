@@ -76,7 +76,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 ## Regras de negócio
 
 - **Patente:** `1` (<10 presenças), `2` (≥10), `3` (≥50), `4` (≥100), `5` (≥200), `6` (≥300).
-- **Presença:** data `dd/mm/aaaa` ou `AAAA-MM-DD`, não futura (no fuso do clube) e única por jogador/dia. Remover é soft delete (`ativo=false`): sai do total e da patente, e registrar o mesmo dia de novo reativa a linha. Remover uma presença já removida responde 404.
+- **Presença:** data `dd/mm/aaaa` ou `AAAA-MM-DD`, não futura (no fuso do clube); sem `data` (ou `null`) no corpo, vale **hoje** no fuso do clube, pelo relógio do servidor. Uma `data` vazia (`""`) é inválida (400). A data é única por jogador/dia. Remover é soft delete (`ativo=false`): sai do total e da patente, e registrar o mesmo dia de novo reativa a linha. Remover uma presença já removida responde 404.
 - **Nível:**
   - o jogador só entra em partida se tiver nível cadastrado para o jogo, e tem **um** nível por jogo: definir de novo substitui o anterior;
   - o catálogo (`/nivel-jogo`) é só do superadmin. Partida e "definir nível" exigem um nível **ativo** do catálogo (400 caso contrário) e nunca criam nem reativam níveis;

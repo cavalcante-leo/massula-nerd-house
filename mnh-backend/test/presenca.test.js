@@ -1,6 +1,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { prepararAmbiente } = require('./helpers/ambiente');
+const { hojeNoClube } = require('../src/helpers/data.helpers');
 
 // Um ambiente por arquivo (ver helpers/ambiente.js).
 let amb;
@@ -29,6 +30,20 @@ describe('registro de presença', () => {
       assert.equal((await registrar(jogador.id, data)).status, 400, String(data));
     }
     assert.equal((await amb.req('GET', '/jogador/listar', undefined, token)).status, 200);
+  });
+
+  it('sem data registra hoje no fuso do clube; "" continua inválida', async () => {
+    const semData = await amb.req('POST', `/presenca/registrar/${jogador.id}`, {}, token);
+    assert.equal(semData.status, 201);
+    assert.equal(semData.json.data_presenca, hojeNoClube());
+    const detalhe = (await amb.req('GET', `/jogador/listar/${jogador.id}`, undefined, token)).json;
+    assert.deepEqual(detalhe.presenca_hoje, { id: semData.json.id });
+
+    const deNovo = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: null }, token);
+    assert.equal(deNovo.status, 409);
+    assert.equal((await registrar(jogador.id, '')).status, 400);
+
+    assert.equal((await amb.req('DELETE', `/presenca/remover/${semData.json.id}`, undefined, token)).status, 204);
   });
 
   it('jogador inexistente responde 404 sem prender conexão', async () => {
