@@ -1,6 +1,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { prepararAmbiente } = require('./helpers/ambiente');
+const { hojeNoClube } = require('../src/helpers/data.helpers');
 
 // Um ambiente por arquivo (ver helpers/ambiente.js). O banco é compartilhado com os outros
 // arquivos (que rodam em série): os números são conferidos pela diferença antes/depois.
@@ -83,9 +84,65 @@ describe('dashboard', () => {
 
   it('sem período soma tudo; dados do período cabem no total', async () => {
     const tudo = await dashboard();
-    assert.deepEqual(Object.keys(tudo).sort(), ['jogadores_ativos', 'jogos_ativos', 'partidas', 'presencas', 'ultimas_partidas']);
+    assert.deepEqual(Object.keys(tudo).sort(), [
+      'anterior', 'jogadores_ativos', 'jogos_ativos', 'novos_jogadores', 'novos_jogos', 'partidas', 'presencas',
+      'ultimas_partidas',
+    ]);
+    assert.equal(tudo.anterior, null);
     assert.ok(tudo.partidas >= depois.partidas + 1);
     assert.ok(tudo.presencas >= depois.presencas + 1);
+  });
+
+  it('comparar=mes_anterior: março inteiro compara com fevereiro inteiro (dia 31 vira 28)', async () => {
+    const marco = await dashboard('inicio=01/03/2025&fim=31/03/2025&comparar=mes_anterior');
+    const fevereiro = await dashboard(FEVEREIRO);
+    assert.deepEqual(marco.anterior, {
+      partidas: fevereiro.partidas,
+      presencas: fevereiro.presencas,
+      novos_jogadores: fevereiro.novos_jogadores,
+      novos_jogos: fevereiro.novos_jogos,
+    });
+    // O período atual não muda por causa da comparação.
+    const semComparar = await dashboard('inicio=01/03/2025&fim=31/03/2025');
+    assert.equal(marco.partidas, semComparar.partidas);
+    assert.equal(marco.presencas, semComparar.presencas);
+    assert.equal(semComparar.anterior, null);
+  });
+
+  it('comparar=mes_anterior: o mesmo trecho, não o mês inteiro', async () => {
+    // 01–05/03 compara com 01–05/02: as 5 partidas das 20h de 01 a 05/02, sem a do dia 28.
+    const r = await dashboard('inicio=2025-03-01&fim=2025-03-05&comparar=mes_anterior');
+    const trecho = await dashboard('inicio=2025-02-01&fim=2025-02-05');
+    assert.equal(r.anterior.partidas, trecho.partidas);
+    assert.equal(r.anterior.presencas, trecho.presencas);
+    assert.ok(r.anterior.partidas < depois.partidas);
+  });
+
+  it('novos_jogadores e novos_jogos contam cadastros do período (criado_em)', async () => {
+    const hoje = `inicio=${hojeNoClube()}&fim=${hojeNoClube()}`;
+    const antesHoje = await dashboard(hoje);
+    const novo = (await amb.req('POST', '/jogador/registrar', { nome: `Dash novo ${sufixo}` }, token)).json;
+    await amb.req('POST', '/jogo/registrar', { nome: `Jogo novo dashboard ${sufixo}` }, token);
+    await amb.req('PUT', `/jogador/desativar/${novo.id}`, undefined, token); // desativado conta igual
+    const depoisHoje = await dashboard(hoje);
+    assert.equal(depoisHoje.novos_jogadores - antesHoje.novos_jogadores, 1);
+    assert.equal(depoisHoje.novos_jogos - antesHoje.novos_jogos, 1);
+    // Fevereiro de 2025 não tem cadastro: tudo foi criado agora.
+    assert.equal((await dashboard(FEVEREIRO)).novos_jogadores, 0);
+  });
+
+  it('comparar inválido responde 400', async () => {
+    for (const q of [
+      'comparar=mes_anterior',
+      'inicio=2025-03-01&comparar=mes_anterior',
+      'inicio=2025-02-15&fim=2025-03-14&comparar=mes_anterior',
+      'inicio=2025-03-01&fim=2025-03-31&comparar=ano_anterior',
+      'inicio=2025-03-01&fim=2025-03-31&comparar=',
+    ]) {
+      const r = await amb.req('GET', `/dashboard?${q}`, undefined, token);
+      assert.equal(r.status, 400, q);
+      assert.deepEqual(r.json, { erro: 'comparar aceita só "mes_anterior", com inicio e fim no mesmo mês.' });
+    }
   });
 
   it('período inválido 400, invertido 400, sem token 401', async () => {

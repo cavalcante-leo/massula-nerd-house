@@ -111,6 +111,25 @@ const intervaloDoPeriodo = (inicio, fim) => {
     return { desde, ateExclusivo }
 }
 
+// O mesmo dia (AAAA-MM-DD) no mês anterior, cortado no último dia dele: 31/03 → 28 ou 29/02.
+const mesmoDiaNoMesAnterior = (diaBanco) => {
+    const [ano, mes, dia] = diaBanco.split('-').map(Number)
+    const anoAnterior = mes === 1 ? ano - 1 : ano
+    const mesAnterior = mes === 1 ? 12 : mes - 1
+    // Dia 0 do mês seguinte = último dia do mês anterior (meses do Date.UTC começam em 0).
+    const ultimoDia = new Date(Date.UTC(anoAnterior, mesAnterior, 0)).getUTCDate()
+    const dd = String(Math.min(dia, ultimoDia)).padStart(2, '0')
+    return `${anoAnterior}-${String(mesAnterior).padStart(2, '0')}-${dd}`
+}
+
+// "Mesmo trecho do mês anterior" de um período dentro de um mês (AAAA-MM-DD, inclusivos):
+// 01–18/11 → 01–18/10; 01–31/03 → 01–28/02. Quem chama garante que inicio e fim estão no
+// mesmo mês: fora disso, o trecho anterior se sobreporia ao atual.
+const mesmoTrechoDoMesAnterior = (inicio, fim) => ({
+    inicio: mesmoDiaNoMesAnterior(inicio),
+    fim: mesmoDiaNoMesAnterior(fim),
+})
+
 // Data dd/mm/aaaa depois de hoje, no fuso do clube (não no fuso do servidor nem em UTC).
 const dataEhFutura = (dataString) => {
     if (!validarData(dataString)) return false
@@ -140,6 +159,7 @@ module.exports = {
     FUSO_CLUBE,
     hojeNoClube,
     intervaloDoPeriodo,
+    mesmoTrechoDoMesAnterior,
     validarData,
     dataEhFutura,
     dataEhPassada,

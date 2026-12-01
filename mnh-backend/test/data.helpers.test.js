@@ -2,6 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   validarData, paraDataBanco, formatarParaBanco, validarInstante, intervaloDoPeriodo, hojeNoClube,
+  mesmoTrechoDoMesAnterior,
 } = require('../src/helpers/data.helpers');
 
 describe('validarData (dd/mm/aaaa)', () => {
@@ -72,5 +73,22 @@ describe('fuso do clube (-03:00)', () => {
   it('intervaloDoPeriodo: limite inválido devolve null', () => {
     assert.equal(intervaloDoPeriodo('2026-02-31', undefined), null);
     assert.equal(intervaloDoPeriodo(undefined, '2026-11-01T10:00'), null);
+  });
+});
+
+describe('mesmoTrechoDoMesAnterior', () => {
+  it('recua um mês mantendo os dias', () => {
+    assert.deepEqual(mesmoTrechoDoMesAnterior('2026-11-01', '2026-11-18'), { inicio: '2026-10-01', fim: '2026-10-18' });
+    assert.deepEqual(mesmoTrechoDoMesAnterior('2026-12-01', '2026-12-01'), { inicio: '2026-11-01', fim: '2026-11-01' });
+  });
+
+  it('janeiro volta para dezembro do ano anterior', () => {
+    assert.deepEqual(mesmoTrechoDoMesAnterior('2027-01-05', '2027-01-31'), { inicio: '2026-12-05', fim: '2026-12-31' });
+  });
+
+  it('corta no último dia do mês anterior (fevereiro comum e bissexto, meses de 30)', () => {
+    assert.deepEqual(mesmoTrechoDoMesAnterior('2026-03-01', '2026-03-31'), { inicio: '2026-02-01', fim: '2026-02-28' });
+    assert.deepEqual(mesmoTrechoDoMesAnterior('2028-03-01', '2028-03-31'), { inicio: '2028-02-01', fim: '2028-02-29' });
+    assert.deepEqual(mesmoTrechoDoMesAnterior('2026-05-31', '2026-05-31'), { inicio: '2026-04-30', fim: '2026-04-30' });
   });
 });
