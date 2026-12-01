@@ -1,5 +1,6 @@
-const { fn, col } = require('sequelize');
-const { Jogo, Partida } = require('../models');
+const { fn, col, literal } = require('sequelize');
+const { Jogo, Partida, sequelize } = require('../models');
+const { paraDataBanco, intervaloDoPeriodo } = require('../../helpers/data.helpers');
 const jogoServices = require('../services/jogo.service');
 const { responderErro } = require('../../helpers/erros');
 
@@ -78,9 +79,33 @@ exports.registrar = async (req, res) => {
   }
 };
 
+// Partidas ativas do jogo no período (para o "N no mês" das capas), no mesmo GROUP BY do
+// total. Os limites são Dates do servidor (intervaloDoPeriodo), passados por escape.
+const partidasNoPeriodo = ({ desde, ateExclusivo }) => {
+  const cond = ['"partidas"."ativo" = true'];
+  if (desde) cond.push(`"partidas"."jogada_em" >= ${sequelize.escape(desde.toISOString())}::timestamptz`);
+  if (ateExclusivo) cond.push(`"partidas"."jogada_em" < ${sequelize.escape(ateExclusivo.toISOString())}::timestamptz`);
+  return literal(`COUNT("partidas"."id") FILTER (WHERE ${cond.join(' AND ')})`);
+};
+
 // GET all
 exports.listar = async (req, res) => {
   try {
+    // inicio/fim opcionais: só dias, no fuso do clube, com o dia final inteiro (como no
+    // dashboard). Com algum dos dois, cada jogo traz também `partidas_periodo`.
+    const { inicio, fim } = req.query;
+    const diaInicio = inicio ? paraDataBanco(inicio) : null;
+    const diaFim = fim ? paraDataBanco(fim) : null;
+    if ((inicio && !diaInicio) || (fim && !diaFim)) {
+      return res.status(400).json({ erro: 'inicio/fim inválidos. Use dd/mm/aaaa ou AAAA-MM-DD.' });
+    }
+    if (diaInicio && diaFim && diaInicio > diaFim) {
+      return res.status(400).json({ erro: 'inicio deve ser anterior ou igual a fim.' });
+    }
+    const periodo = diaInicio || diaFim
+      ? intervaloDoPeriodo(diaInicio ?? undefined, diaFim ?? undefined)
+      : null;
+
     const where = {};
     if (req.query.ativo === 'true' || req.query.ativo === '1') {
       where.ativo = true;
@@ -90,7 +115,12 @@ exports.listar = async (req, res) => {
 
     const jogos = await Jogo.findAll({
       where,
-      attributes: { include: [[fn('COUNT', col('partidas.id')), 'total_partidas']] },
+      attributes: {
+        include: [
+          [fn('COUNT', col('partidas.id')), 'total_partidas'],
+          ...(periodo ? [[partidasNoPeriodo(periodo), 'partidas_periodo']] : []),
+        ],
+      },
       include: [{ model: Partida, as: 'partidas', attributes: [], required: false }],
       group: ['Jogo.id'],
       order: [['nome', 'ASC']],
@@ -99,7 +129,9 @@ exports.listar = async (req, res) => {
 
     return res.status(200).json(jogos.map((j) => {
       const obj = j.toJSON();
-      return { ...obj, total_partidas: Number(obj.total_partidas) || 0 };
+      const jogo = { ...obj, total_partidas: Number(obj.total_partidas) || 0 };
+      if (periodo) jogo.partidas_periodo = Number(obj.partidas_periodo) || 0;
+      return jogo;
     }));
   } catch (err) {
     return responderErro(res, err, 'Erro ao listar jogos.');

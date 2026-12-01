@@ -128,6 +128,50 @@ describe('jogo: imagem_url (capa)', () => {
   });
 });
 
+describe('jogo: partidas_periodo na listagem', () => {
+  // Setembro de 2018 só é usado aqui: o banco é compartilhado entre os arquivos de teste.
+  let jogo;
+  const daLista = async (q) => {
+    const r = await amb.req('GET', `/jogo/listar${q ? `?${q}` : ''}`, undefined, token);
+    assert.equal(r.status, 200, q);
+    return r.json.find((j) => j.id === jogo.id);
+  };
+
+  before(async () => {
+    jogo = (await amb.req('POST', '/jogo/registrar', { nome: `Capa período ${Date.now()}` }, token)).json;
+    await amb.req('POST', '/nivel-jogo/registrar', { id_jogo: jogo.id, nivel: 1 }, token);
+    for (const jogada_em of [
+      '2018-09-01T00:30:00-03:00', // primeiro minuto do mês no clube
+      '2018-09-15T20:00:00-03:00',
+      '2018-09-30T23:30:00-03:00', // ainda setembro no clube (outubro em UTC)
+      '2018-10-01T00:30:00-03:00', // outubro
+    ]) {
+      assert.equal((await amb.req('POST', '/partida/registrar', { id_jogo: jogo.id, nivel: 1, jogada_em }, token)).status, 201);
+    }
+  });
+
+  it('com período, conta as partidas do período no fuso do clube; o total não muda', async () => {
+    const setembro = await daLista('inicio=01/09/2018&fim=30/09/2018');
+    assert.equal(setembro.partidas_periodo, 3);
+    assert.equal(setembro.total_partidas, 4);
+    assert.equal((await daLista('inicio=2018-10-01')).partidas_periodo, 1);
+    assert.equal((await daLista('fim=2018-09-01')).partidas_periodo, 1);
+    assert.equal((await daLista('inicio=2018-08-01&fim=2018-08-31')).partidas_periodo, 0);
+  });
+
+  it('sem período, o campo não sai', async () => {
+    assert.deepEqual(Object.keys(await daLista()).sort(), CAMPOS_JOGO);
+  });
+
+  it('período inválido ou invertido responde 400', async () => {
+    for (const q of ['inicio=2018-02-31', 'fim=xx', 'inicio=2018-09-01T00:00:00Z', 'inicio=2018-10-01&fim=2018-09-01']) {
+      const r = await amb.req('GET', `/jogo/listar?${q}`, undefined, token);
+      assert.equal(r.status, 400, q);
+      assert.deepEqual(Object.keys(r.json), ['erro']);
+    }
+  });
+});
+
 describe('nível do jogo: respostas no envelope padrão', () => {
   let jogo;
   let nivel;
