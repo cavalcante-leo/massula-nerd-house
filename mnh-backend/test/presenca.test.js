@@ -38,6 +38,10 @@ describe('registro de presença', () => {
     assert.equal(semData.json.data_presenca, hojeNoClube());
     const detalhe = (await amb.req('GET', `/jogador/listar/${jogador.id}`, undefined, token)).json;
     assert.deepEqual(detalhe.presenca_hoje, { id: semData.json.id });
+    // O resumo da resposta já vem igual ao do jogador: a linha da lista não fica velha.
+    assert.deepEqual(semData.json.jogador.presenca_hoje, { id: semData.json.id });
+    assert.equal(semData.json.jogador.ultima_presenca, hojeNoClube());
+    assert.equal(semData.json.jogador.total_presencas, detalhe.total_presencas);
 
     const deNovo = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: null }, token);
     assert.equal(deNovo.status, 409);
@@ -59,7 +63,14 @@ describe('registro de presença', () => {
     assert.equal(r.json.id_jogador, jogador.id);
     assert.equal(r.json.data_presenca, '2026-11-10');
     assert.equal(r.json.ativo, true);
-    assert.deepEqual(r.json.jogador, { id: jogador.id, nome: jogador.nome, total_presencas: 1, patente: 1 });
+    assert.deepEqual(r.json.jogador, {
+      id: jogador.id,
+      nome: jogador.nome,
+      total_presencas: 1,
+      patente: 1,
+      ultima_presenca: '2026-11-10',
+      presenca_hoje: hojeNoClube() === '2026-11-10' ? { id: r.json.id } : null,
+    });
 
     const dup = await registrar(jogador.id, '10/11/2026');
     assert.equal(dup.status, 409);
@@ -213,5 +224,16 @@ describe('histórico de presenças por jogador', () => {
 
   it('id_jogador inválido responde 400', async () => {
     assert.equal((await amb.req('GET', '/presenca/listar?id_jogador=abc', undefined, token)).status, 400);
+  });
+});
+
+describe('registro de presença: resumo do jogador na resposta', () => {
+  it('data antiga não muda a última presença; o total sobe', async () => {
+    const jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Resumo ${Date.now()}` }, token)).json;
+    assert.equal((await registrar(jogador.id, '15/07/2026')).json.jogador.ultima_presenca, '2026-07-15');
+    const antiga = (await registrar(jogador.id, '02/03/2026')).json.jogador;
+    assert.equal(antiga.ultima_presenca, '2026-07-15');
+    assert.equal(antiga.total_presencas, 2);
+    assert.equal(antiga.presenca_hoje, null);
   });
 });

@@ -17,17 +17,20 @@ exports.registrarPresenca = async (req, res) => {
     if (resultado.erro) {
       return res.status(resultado.erro.status).json({ erro: resultado.erro.mensagem });
     }
-    const { jogador, presenca, totalPresencas } = resultado;
+    const { jogador, presenca, resumo } = resultado;
 
-    // A presença criada, com o resumo do jogador já recalculado: a presença rápida
-    // atualiza total e patente na tela sem buscar o jogador de novo.
+    // A presença criada, com o resumo do jogador já recalculado: o "Marcar" da lista
+    // atualiza total, patente, última presença e "Veio hoje" sem buscar o jogador de novo.
+    // Mesmos campos de presença do formato do jogador (jogador.controller, comPresencas).
     return res.status(201).json({
       ...presenca.toJSON(),
       jogador: {
         id: jogador.id,
         nome: jogador.nome,
-        total_presencas: totalPresencas,
-        patente: jogadorService.calcularPatente(totalPresencas),
+        total_presencas: resumo.total,
+        patente: jogadorService.calcularPatente(resumo.total),
+        ultima_presenca: resumo.ultima,
+        presenca_hoje: resumo.idHoje ? { id: Number(resumo.idHoje) } : null,
       },
     });
   } catch (err) {

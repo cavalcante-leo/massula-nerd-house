@@ -68,7 +68,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações). O jogo sai com as colunas + `total_partidas`. `GET /listar?inicio&fim` ou `?periodo=mes_atual` (dias, no fuso do clube, como no dashboard; inválidos, invertidos ou ambíguos → 400) acrescenta `partidas_periodo`, as partidas ativas do período, para o "N no mês" das capas; sem período, o campo não sai |
 | Catálogo de níveis | `/api/nivel-jogo` | CRUD de `nivel_jogo` por jogo (superadmin para mutações) |
 | Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período. A partida sai sempre no mesmo formato: colunas, `jogo { id, nome }`, `nivelJogo { id, nivel, modelo }`, `vencedores` (`[{ id, nome }]`, vazio se ninguém venceu) e `total_jogadores`. Participante sai com `jogador { id, nome }`. `POST /registrar` aceita `participantes` opcional (ver "Partida com participantes") |
-| Presenças | `/api/presenca` | registrar (`POST /registrar/:id_jogador`, a única rota de registro), listar (período e `id_jogador` opcionais), remover (`DELETE /remover/:id`, 204) |
+| Presenças | `/api/presenca` | registrar (`POST /registrar/:id_jogador`, a única rota de registro; responde a presença + `jogador { id, nome, total_presencas, patente, ultima_presenca, presenca_hoje }` já recalculado), listar (período e `id_jogador` opcionais), remover (`DELETE /remover/:id`, 204) |
 | Níveis do jogador | `/api/jogador-nivel` | obter/listar/definir nível |
 | Ranking | `/api/ranking` | ranking geral por vitórias (`id_jogo`, `inicio`, `fim` opcionais) |
 | Dashboard | `/api/dashboard` | KPIs e as 5 partidas mais recentes (`inicio`, `fim` opcionais) |

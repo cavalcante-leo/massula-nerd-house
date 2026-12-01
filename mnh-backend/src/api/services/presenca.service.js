@@ -4,10 +4,8 @@ const dataHelpers = require('../../helpers/data.helpers');
 const jogadorService = require('./jogador.service');
 const { ErroDominio } = require('../../helpers/erros');
 
-// Presença removida fica com ativo = false (soft delete) e não conta para total nem patente.
-const contarPresencasPorJogador = async (id_jogador, transaction = null) => {
-  return await JogadorPresenca.count({ where: { id_jogador, ativo: true }, transaction });
-};
+// Presença removida fica com ativo = false (soft delete) e não conta para total, patente,
+// última presença nem presença de hoje (ver resumoDePresencasDoJogador).
 
 // id da presença ativa de hoje (no fuso do clube) entre as linhas agregadas, ou NULL.
 // `noJoin`: true quando a presença entra pelo include `presencas` do jogador (colunas
@@ -59,7 +57,8 @@ const ERRO_PRESENCA_DUPLICADA = { status: 409, mensagem: 'Presença já registra
  * Validações sem banco acontecem antes de abrir a transação; a transação é gerenciada
  * (commit/rollback automáticos), então nenhum retorno antecipado deixa conexão presa no pool.
  *
- * Retorna `{ erro: { status, mensagem } }` ou `{ jogador, presenca, totalPresencas }`.
+ * Retorna `{ erro: { status, mensagem } }` ou `{ jogador, presenca, resumo }`, com o `resumo`
+ * (total, última, id de hoje) já recalculado dentro da mesma transação.
  */
 const registrarPresencaDoJogador = async ({ id_jogador, data, criado_por }) => {
   // Sem `data`: hoje no fuso do clube, pelo relógio do servidor (o "Marcar" da lista não
@@ -94,8 +93,8 @@ const registrarPresencaDoJogador = async ({ id_jogador, data, criado_por }) => {
       const presenca = existente
         ? await existente.update({ ativo: true, atualizado_por: criado_por }, { transaction })
         : await registrarNovaPresenca(id_jogador, dataPresenca, criado_por, transaction);
-      const totalPresencas = await contarPresencasPorJogador(id_jogador, transaction);
-      return { jogador, presenca, totalPresencas };
+      const resumo = await resumoDePresencasDoJogador(id_jogador, transaction);
+      return { jogador, presenca, resumo };
     });
   } catch (err) {
     // Duas requisições simultâneas para o mesmo dia: a segunda bate no índice único.
@@ -133,7 +132,6 @@ const removerPresenca = async (id, atualizado_por) => {
 
 module.exports = {
   removerPresenca,
-  contarPresencasPorJogador,
   resumoDePresencasDoJogador,
   idDaPresencaDeHoje,
   verificarPresencaNaData,

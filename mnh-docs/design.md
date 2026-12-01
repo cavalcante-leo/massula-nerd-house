@@ -294,7 +294,7 @@ Os dados do mockup que não são colunas simples já vêm prontos da API. O form
 | Na tela | Fonte |
 |---|---|
 | "Veio hoje" e desfazer | `presenca_hoje` (`{ id }` ou `null`) em cada jogador de `GET /api/jogador/listar`. "Hoje" é o do clube, pelo relógio do servidor. "Marcar" chama `POST /api/presenca/registrar/:id_jogador` **sem `data`** (vale hoje no clube); desfazer chama `DELETE /api/presenca/remover/:id` com o `id` de `presenca_hoje` ou da resposta do registro. |
-| Coluna Última presença | `ultima_presenca` (`AAAA-MM-DD` ou `null`) no jogador. Depois do "Marcar", a linha usa a data devolvida pelo registro. |
+| Coluna Última presença | `ultima_presenca` (`AAAA-MM-DD` ou `null`) no jogador. Depois do "Marcar", a linha usa o `jogador` devolvido pelo registro (total, patente, última presença e `presenca_hoje` já recalculados). |
 | Paginação "Mostrar mais 20" e ordem "mais presenças" | No cliente: `GET /api/jogador/listar` devolve a lista inteira, e busca, filtro de patente, ordem e paginação acontecem sobre ela. |
 | Variação dos KPIs ("+12 que outubro") | `GET /api/dashboard?periodo=mes_atual&comparar=mes_anterior` devolve `anterior` com o **mesmo trecho do mês anterior** (01–18/11 contra 01–18/10; no dia 31, o mês anterior curto termina no último dia). |
 | "+9 no mês" e "2 novos na estante" | `novos_jogadores` e `novos_jogos` do período (cadastros por `criado_em`). |
