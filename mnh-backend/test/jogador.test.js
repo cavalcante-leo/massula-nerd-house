@@ -1,6 +1,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { prepararAmbiente } = require('./helpers/ambiente');
+const { hojeNoClube } = require('../src/helpers/data.helpers');
 
 // Um ambiente por arquivo (ver helpers/ambiente.js).
 let amb;
@@ -13,7 +14,7 @@ after(async () => { await amb?.encerrar(); });
 
 const CAMPOS_JOGADOR = [
   'ativo', 'atualizado_em', 'atualizado_por', 'criado_em', 'criado_por', 'id', 'instagram',
-  'nome', 'patente', 'telefone', 'total_presencas', 'ultima_presenca',
+  'nome', 'patente', 'telefone', 'total_presencas', 'ultima_presenca', 'presenca_hoje',
 ].sort();
 
 describe('jogador: respostas no envelope padrão', () => {
@@ -105,5 +106,36 @@ describe('jogador: ultima_presenca', () => {
     assert.equal((await amb.req('DELETE', `/presenca/remover/${marco.id}`, undefined, token)).status, 204);
     assert.equal((await naLista()).ultima_presenca, '2026-01-02');
     assert.equal((await noDetalhe()).ultima_presenca, '2026-01-02');
+  });
+});
+
+describe('jogador: presenca_hoje', () => {
+  let jogador;
+  const naLista = async () => (await amb.req('GET', '/jogador/listar', undefined, token)).json.find((j) => j.id === jogador.id);
+  const noDetalhe = async () => (await amb.req('GET', `/jogador/listar/${jogador.id}`, undefined, token)).json;
+  // "Hoje" e "ontem" no fuso do clube, como o servidor calcula.
+  const hoje = hojeNoClube();
+  const ontem = hojeNoClube(new Date(Date.now() - 24 * 60 * 60 * 1000));
+
+  before(async () => {
+    jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Hoje ${Date.now()}` }, token)).json;
+  });
+
+  it('null no cadastro e com presença só de ontem', async () => {
+    assert.equal(jogador.presenca_hoje, null);
+    assert.equal((await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: ontem }, token)).status, 201);
+    assert.equal((await naLista()).presenca_hoje, null);
+    assert.equal((await noDetalhe()).presenca_hoje, null);
+  });
+
+  it('registrar hoje traz { id } da presença; remover volta a null', async () => {
+    const r = await amb.req('POST', `/presenca/registrar/${jogador.id}`, { data: hoje }, token);
+    assert.equal(r.status, 201);
+    assert.deepEqual((await naLista()).presenca_hoje, { id: r.json.id });
+    assert.deepEqual((await noDetalhe()).presenca_hoje, { id: r.json.id });
+
+    assert.equal((await amb.req('DELETE', `/presenca/remover/${r.json.id}`, undefined, token)).status, 204);
+    assert.equal((await naLista()).presenca_hoje, null);
+    assert.equal((await noDetalhe()).presenca_hoje, null);
   });
 });

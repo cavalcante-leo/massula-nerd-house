@@ -64,7 +64,7 @@ Limitações do plano free: o Supabase pausa após 7 dias sem uso e não tem bac
 |---|---|---|
 | Auth | `/api/auth` | login com rate limit; `GET /me` devolve o usuário do token (401 se expirado, inválido ou desativado) |
 | Usuários | `/api/usuario` | listar/registrar/atualizar/desativar/reativar (superadmin); o usuário sai sempre com as colunas, nunca com `senha_hash` |
-| Jogadores | `/api/jogador` | CRUD, desativar e reativar. O jogador sai sempre com as colunas + `total_presencas`, `patente` e `ultima_presenca` (`AAAA-MM-DD` ou `null`), contando só presenças ativas. `GET /listar` devolve a lista inteira, sem paginação |
+| Jogadores | `/api/jogador` | CRUD, desativar e reativar. O jogador sai sempre com as colunas + `total_presencas`, `patente`, `ultima_presenca` (`AAAA-MM-DD` ou `null`) e `presenca_hoje` (`{ id }` da presença de hoje no fuso do clube, para desfazer com `DELETE /presenca/remover/:id`, ou `null`), contando só presenças ativas. `GET /listar` devolve a lista inteira, sem paginação |
 | Jogos | `/api/jogo` | CRUD (superadmin para mutações) |
 | Catálogo de níveis | `/api/nivel-jogo` | CRUD de `nivel_jogo` por jogo (superadmin para mutações) |
 | Partidas | `/api/partida` | CRUD + ranking + participantes; `GET /listar` filtra por `id_jogo`, `id_nivel_jogo`, `id_jogador` e período. A partida sai sempre no mesmo formato: colunas, `jogo { id, nome }`, `nivelJogo { id, nivel, modelo }`, `vencedores` (`[{ id, nome }]`, vazio se ninguém venceu) e `total_jogadores`. Participante sai com `jogador { id, nome }`. `POST /registrar` aceita `participantes` opcional (ver "Partida com participantes") |

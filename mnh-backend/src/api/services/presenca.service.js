@@ -1,5 +1,5 @@
 const { JogadorPresenca, Jogador, sequelize } = require('../models');
-const { Op, UniqueConstraintError, fn, col } = require('sequelize');
+const { Op, UniqueConstraintError, fn, col, literal } = require('sequelize');
 const dataHelpers = require('../../helpers/data.helpers');
 const jogadorService = require('./jogador.service');
 const { ErroDominio } = require('../../helpers/erros');
@@ -9,19 +9,35 @@ const contarPresencasPorJogador = async (id_jogador, transaction = null) => {
   return await JogadorPresenca.count({ where: { id_jogador, ativo: true }, transaction });
 };
 
-// Resumo das presenças ativas de um jogador, numa consulta só: total e a data mais recente
-// (AAAA-MM-DD, ou null se nunca veio). Mesmo critério do `GET /jogador/listar`.
+// id da presença ativa de hoje (no fuso do clube) entre as linhas agregadas, ou NULL.
+// `noJoin`: true quando a presença entra pelo include `presencas` do jogador (colunas
+// qualificadas pelo alias). Nenhum texto de fora entra no SQL: o alias é fixo e a data,
+// que vem de hojeNoClube(), ainda passa por escape.
+const idDaPresencaDeHoje = ({ noJoin = false } = {}) => {
+  const p = noJoin ? '"presencas".' : '';
+  const hoje = sequelize.escape(dataHelpers.hojeNoClube());
+  return fn('MAX', literal(`CASE WHEN ${p}"data_presenca" = ${hoje} THEN ${p}"id" END`));
+};
+
+// Resumo das presenças ativas de um jogador, numa consulta só: total, a data mais recente
+// (AAAA-MM-DD, ou null se nunca veio) e o id da presença de hoje (ou null).
+// Mesmo critério do `GET /jogador/listar`.
 const resumoDePresencasDoJogador = async (id_jogador, transaction = null) => {
   const resumo = await JogadorPresenca.findOne({
     where: { id_jogador, ativo: true },
     attributes: [
       [fn('COUNT', col('id')), 'total'],
       [fn('MAX', col('data_presenca')), 'ultima'],
+      [idDaPresencaDeHoje(), 'id_hoje'],
     ],
     raw: true,
     transaction,
   });
-  return { total: Number(resumo?.total) || 0, ultima: resumo?.ultima ?? null };
+  return {
+    total: Number(resumo?.total) || 0,
+    ultima: resumo?.ultima ?? null,
+    idHoje: resumo?.id_hoje ?? null,
+  };
 };
 
 const verificarPresencaNaData = async (id_jogador, data_presenca, transaction = null) => {
@@ -116,6 +132,7 @@ module.exports = {
   removerPresenca,
   contarPresencasPorJogador,
   resumoDePresencasDoJogador,
+  idDaPresencaDeHoje,
   verificarPresencaNaData,
   registrarNovaPresenca,
   registrarPresencaDoJogador,

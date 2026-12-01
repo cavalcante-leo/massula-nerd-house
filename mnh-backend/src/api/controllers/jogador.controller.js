@@ -5,15 +5,17 @@ const presencaService = require('../services/presenca.service');
 const { responderErro } = require('../../helpers/erros');
 
 // Formato único do jogador em todas as respostas: as colunas + o resumo das presenças
-// ativas (total, patente calculada a partir dele e a data da última, ou null).
-const comPresencas = (jogadorJson, { total, ultima }) => ({
+// ativas (total, patente calculada a partir dele, a data da última ou null, e a presença
+// de hoje no fuso do clube: `{ id }` para o "Veio hoje" desfazer, ou null).
+const comPresencas = (jogadorJson, { total, ultima, idHoje }) => ({
   ...jogadorJson,
   total_presencas: total,
   patente: jogadorServices.calcularPatente(total),
   ultima_presenca: ultima,
+  presenca_hoje: idHoje ? { id: Number(idHoje) } : null,
 });
 
-const SEM_PRESENCAS = { total: 0, ultima: null };
+const SEM_PRESENCAS = { total: 0, ultima: null, idHoje: null };
 
 const responderJogador = async (res, status, jogador) => {
   const resumo = await presencaService.resumoDePresencasDoJogador(jogador.id);
@@ -61,6 +63,7 @@ exports.listar = async (req, res) => {
         include: [
           [fn('COUNT', col('presencas.id')), 'total_presencas'],
           [fn('MAX', col('presencas.data_presenca')), 'ultima_presenca'],
+          [presencaService.idDaPresencaDeHoje({ noJoin: true }), 'id_presenca_hoje'],
         ],
       },
       include: [{
@@ -78,8 +81,12 @@ exports.listar = async (req, res) => {
     });
 
     const resposta = jogadores.map((j) => {
-      const { total_presencas, ultima_presenca, ...obj } = j.toJSON();
-      return comPresencas(obj, { total: Number(total_presencas) || 0, ultima: ultima_presenca ?? null });
+      const { total_presencas, ultima_presenca, id_presenca_hoje, ...obj } = j.toJSON();
+      return comPresencas(obj, {
+        total: Number(total_presencas) || 0,
+        ultima: ultima_presenca ?? null,
+        idHoje: id_presenca_hoje ?? null,
+      });
     });
 
     return res.status(200).json(resposta);
