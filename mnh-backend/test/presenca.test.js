@@ -236,4 +236,14 @@ describe('registro de presença: resumo do jogador na resposta', () => {
     assert.equal(antiga.total_presencas, 2);
     assert.equal(antiga.presenca_hoje, null);
   });
+
+  it('o jogador do registro tem os mesmos campos de presença do jogador, com os mesmos valores', async () => {
+    const jogador = (await amb.req('POST', '/jogador/registrar', { nome: `Mesmo formato ${Date.now()}` }, token)).json;
+    const doRegistro = (await amb.req('POST', `/presenca/registrar/${jogador.id}`, {}, token)).json.jogador;
+    const detalhe = (await amb.req('GET', `/jogador/listar/${jogador.id}`, undefined, token)).json;
+    for (const campo of ['total_presencas', 'patente', 'ultima_presenca', 'presenca_hoje']) {
+      assert.deepEqual(doRegistro[campo], detalhe[campo], campo);
+    }
+    assert.deepEqual(Object.keys(doRegistro).sort(), ['id', 'nome', 'patente', 'presenca_hoje', 'total_presencas', 'ultima_presenca']);
+  });
 });
