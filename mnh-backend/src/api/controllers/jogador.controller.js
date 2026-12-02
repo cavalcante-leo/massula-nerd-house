@@ -4,15 +4,11 @@ const jogadorServices = require('../services/jogador.service');
 const presencaService = require('../services/presenca.service');
 const { responderErro } = require('../../helpers/erros');
 
-// Formato único do jogador em todas as respostas: as colunas + o resumo das presenças
-// ativas (total, patente calculada a partir dele, a data da última ou null, e a presença
-// de hoje no fuso do clube: `{ id }` para o "Veio hoje" desfazer, ou null).
-const comPresencas = (jogadorJson, { total, ultima, idHoje }) => ({
+// Formato único do jogador em todas as respostas: as colunas + os campos de presença
+// (jogador.service#camposDePresenca, os mesmos do registro de presença).
+const comPresencas = (jogadorJson, resumo) => ({
   ...jogadorJson,
-  total_presencas: total,
-  patente: jogadorServices.calcularPatente(total),
-  ultima_presenca: ultima,
-  presenca_hoje: idHoje ? { id: Number(idHoje) } : null,
+  ...jogadorServices.camposDePresenca(resumo),
 });
 
 const SEM_PRESENCAS = { total: 0, ultima: null, idHoje: null };
